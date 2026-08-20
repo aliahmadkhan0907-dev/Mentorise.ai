@@ -29,3 +29,6 @@ app_backup.py
 
 # Local Windows icon
 logo 3.ico
+
+# User uploaded study materials
+data/

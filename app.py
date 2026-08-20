@@ -2,6 +2,7 @@ import streamlit as st
 import os
 
 from components.navigation import show_navigation
+from components.footer import show_footer
 
 
 # =========================================================
@@ -216,16 +217,9 @@ if st.button(
 ):
     st.switch_page("pages/materials.py")
 
-
+   
 # =========================================================
 # FOOTER
 # =========================================================
 
-st.write("")
-st.write("")
-st.divider()
-
-st.caption(
-    "MENTORISE.ai  •  Meant to Rise."
-)
- 
+show_footer()

@@ -1,6 +1,11 @@
 import streamlit as st
-from components.navigation import show_navigation
+import os
+import json
+from datetime import datetime
 from pypdf import PdfReader
+
+from components.navigation import show_navigation
+from components.footer import show_footer
 
 
 # =========================================================
@@ -12,15 +17,107 @@ st.set_page_config(
     page_icon="assets/logoo.png",
     layout="wide"
 )
+
 show_navigation()
+
+
+# =========================================================
+# STORAGE
+# =========================================================
+
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+DATA_DIR = BASE_DIR / "data"
+MATERIALS_DIR = DATA_DIR / "materials"
+MATERIALS_FILE = DATA_DIR / "materials.json"
+
+DATA_DIR.mkdir(exist_ok=True)
+MATERIALS_DIR.mkdir(exist_ok=True)
+
+# =========================================================
+# HELPERS
+# =========================================================
+
+def load_materials():
+
+    if not os.path.exists(MATERIALS_FILE):
+        return []
+
+    try:
+
+        with open(MATERIALS_FILE, "r", encoding="utf-8") as file:
+            return json.load(file)
+
+    except (json.JSONDecodeError, OSError):
+
+        return []
+
+
+def save_materials(materials):
+
+    with open(
+        MATERIALS_FILE,
+        "w",
+        encoding="utf-8"
+    ) as file:
+
+        json.dump(
+            materials,
+            file,
+            indent=4
+        )
+
+
+def delete_material(material_id):
+
+    materials = load_materials()
+
+    material = next(
+        (
+            item
+            for item in materials
+            if item["id"] == material_id
+        ),
+        None
+    )
+
+    if not material:
+        return
+
+    file_path = material.get("file_path")
+
+    if file_path:
+     file_path = Path(file_path)
+
+    if file_path.exists():
+        file_path.unlink()
+
+    materials = [
+        item
+        for item in materials
+        if item["id"] != material_id
+    ]
+
+    save_materials(materials)
+
+    if st.session_state.get("selected_material_id") == material_id:
+
+        st.session_state.pop(
+            "selected_material_id",
+            None
+        )
+
 
 # =========================================================
 # HEADER
 # =========================================================
 
 st.title("Study Materials")
+
 st.caption(
-    "Upload your material and turn it into an interactive learning resource."
+    "Upload, organize, and access your study material in one place."
 )
 
 st.divider()
@@ -30,7 +127,7 @@ st.divider()
 # UPLOAD
 # =========================================================
 
-st.header("Upload your study material")
+st.header("Upload Study Material")
 
 pdf = st.file_uploader(
     "Choose a PDF",
@@ -39,45 +136,216 @@ pdf = st.file_uploader(
 )
 
 
-# =========================================================
-# PDF PROCESSING
-# =========================================================
-
 if pdf:
 
-    st.session_state["pdf_name"] = pdf.name
+    materials = load_materials()
 
-    st.success(f"{pdf.name} uploaded successfully.")
+    existing_material = next(
+        (
+            item
+            for item in materials
+            if item["original_name"] == pdf.name
+        ),
+        None
+    )
 
-    reader = PdfReader(pdf)
+    if existing_material:
 
-    text = ""
+        st.info(
+            "This material is already saved."
+        )
 
-    for page in reader.pages:
-        text += page.extract_text() or ""
+    else:
 
-        st.session_state["pdf_text"] = text
-    st.session_state["pdf_pages"] = len(reader.pages)
+        try:
 
-    if text.strip():
+            reader = PdfReader(pdf)
 
-        st.success("Your PDF has been processed successfully.")
+            text = ""
 
+            for page in reader.pages:
+
+                text += page.extract_text() or ""
+
+            if not text.strip():
+
+                st.warning(
+                    "I couldn't extract readable text from this PDF."
+                )
+
+            else:
+
+                material_id = (
+                    datetime.now()
+                    .strftime("%Y%m%d%H%M%S%f")
+                )
+
+                safe_name = (
+                    f"{material_id}_{pdf.name}"
+                    .replace("/", "_")
+                    .replace("\\", "_")
+                )
+
+                file_path = MATERIALS_DIR / safe_name
+
+                with open(
+                    file_path,
+                    "wb"
+                ) as file:
+
+                    file.write(
+                        pdf.getbuffer()
+                    )
+
+                material = {
+
+                    "id": material_id,
+
+                    "name": os.path.splitext(
+                        pdf.name
+                    )[0],
+
+                    "original_name": pdf.name,
+
+                    "file_path": str(file_path),
+
+                    "pages": len(reader.pages),
+
+                    "characters": len(text),
+
+                    "text": text,
+
+                    "uploaded_at": datetime.now().strftime(
+                        "%Y-%m-%d %H:%M"
+                    )
+                }
+
+                materials.append(material)
+
+                save_materials(materials)
+
+                st.success(
+                    f"{pdf.name} saved successfully."
+                )
+
+                st.session_state[
+                    "selected_material_id"
+                ] = material_id
+
+        except Exception as error:
+
+            st.error(
+                f"Something went wrong while processing the PDF: {error}"
+            )
+
+
+# =========================================================
+# MATERIAL LIST
+# =========================================================
+
+st.write("")
+st.divider()
+st.write("")
+
+st.header("My Materials")
+
+materials = load_materials()
+
+
+if not materials:
+
+    st.info(
+        "No study materials yet. Upload a PDF above to get started."
+    )
+
+else:
+
+    for material in reversed(materials):
+
+        with st.container(border=True):
+
+            col1, col2, col3 = st.columns(
+                [4, 1.2, 1.2]
+            )
+
+            with col1:
+
+                st.subheader(
+                    material["name"]
+                )
+
+                st.caption(
+                    f'{material["pages"]} pages • '
+                    f'{material["uploaded_at"]}'
+                )
+
+            with col2:
+
+                if st.button(
+                    "Study",
+                    key=f"study_{material['id']}",
+                    use_container_width=True
+                ):
+
+                    st.session_state[
+                        "selected_material_id"
+                    ] = material["id"]
+
+                    st.rerun()
+
+            with col3:
+
+                if st.button(
+                    "Delete",
+                    key=f"delete_{material['id']}",
+                    use_container_width=True
+                ):
+
+                    delete_material(
+                        material["id"]
+                    )
+
+                    st.rerun()
+
+
+# =========================================================
+# SELECTED MATERIAL
+# =========================================================
+
+selected_id = st.session_state.get(
+    "selected_material_id"
+)
+
+
+if selected_id:
+
+    selected_material = next(
+        (
+            item
+            for item in materials
+            if item["id"] == selected_id
+        ),
+        None
+    )
+
+    if selected_material:
+
+        st.write("")
         st.divider()
+        st.write("")
 
-        st.header("Your Material")
+        st.header(
+            selected_material["name"]
+        )
 
-        st.write(
-            f"**Pages:** {len(reader.pages)}"
+        st.caption(
+            f'{selected_material["pages"]} pages • '
+            f'{selected_material["characters"]:,} characters'
         )
 
         st.write(
-            f"**Characters extracted:** {len(text):,}"
+            "What would you like to do with this material?"
         )
-
-        st.divider()
-
-        st.subheader("What would you like to do?")
 
         col1, col2, col3 = st.columns(3)
 
@@ -87,7 +355,10 @@ if pdf:
                 "Summarize",
                 use_container_width=True
             ):
-                st.switch_page("pages/summary.py")
+
+                st.switch_page(
+                    "pages/summary.py"
+                )
 
         with col2:
 
@@ -95,7 +366,10 @@ if pdf:
                 "Ask AI Tutor",
                 use_container_width=True
             ):
-                st.switch_page("pages/tutor.py")
+
+                st.switch_page(
+                    "pages/tutor.py"
+                )
 
         with col3:
 
@@ -103,26 +377,14 @@ if pdf:
                 "Generate Quiz",
                 use_container_width=True
             ):
-                st.switch_page("pages/quizzes.py")
 
-    else:
+                st.switch_page(
+                    "pages/quizzes.py"
+                )
 
-        st.warning(
-            "I couldn't extract readable text from this PDF."
-        )
-
-else:
-
-    st.info(
-        "Upload a PDF above to get started."
-    )
-
-
-# =========================================================
-# BACK TO DASHBOARD
-# =========================================================
-
-st.divider()
 
 if st.button("← Back to Dashboard"):
-    st.switch_page("pages/dashboard.py")
+    st.switch_page("app.py")
+
+
+show_footer()
