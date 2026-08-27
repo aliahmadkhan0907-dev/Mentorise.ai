@@ -1,12 +1,19 @@
 import streamlit as st
-import os
 import json
+import os
 
 from dotenv import load_dotenv
 from google import genai
+
 from components.navigation import show_navigation
 from components.footer import show_footer
-from components.authentication import require_authentication
+from components.authentication import (
+    require_authentication,
+    get_current_user_id,
+)
+
+from database.materials import get_material
+
 
 # =========================================================
 # PAGE SETTINGS
@@ -20,49 +27,6 @@ st.set_page_config(
 
 require_authentication()
 show_navigation()
-
-# =========================================================
-# STORAGE
-# =========================================================
-
-BASE_DIR = os.path.dirname(
-    os.path.dirname(
-        os.path.abspath(__file__)
-    )
-)
-
-DATA_DIR = os.path.join(
-    BASE_DIR,
-    "data"
-)
-
-MATERIALS_FILE = os.path.join(
-    DATA_DIR,
-    "materials.json"
-)
-
-# =========================================================
-# MATERIAL HELPERS
-# =========================================================
-
-def load_materials():
-
-    if not os.path.exists(MATERIALS_FILE):
-        return []
-
-    try:
-
-        with open(
-            MATERIALS_FILE,
-            "r",
-            encoding="utf-8"
-        ) as file:
-
-            return json.load(file)
-
-    except (json.JSONDecodeError, OSError):
-
-        return []
 
 
 # =========================================================
@@ -88,6 +52,7 @@ client = genai.Client(
     api_key=api_key
 )
 
+
 # =========================================================
 # HEADER
 # =========================================================
@@ -100,36 +65,38 @@ st.caption(
 
 st.divider()
 
+
 # =========================================================
-# GET MATERIAL
+# GET CURRENT USER
 # =========================================================
 
-materials = load_materials()
+user_id = get_current_user_id()
+
+if user_id is None:
+
+    st.error(
+        "Your session has expired. Please log in again."
+    )
+
+    st.stop()
+
+
+# =========================================================
+# GET SELECTED MATERIAL
+# =========================================================
 
 selected_id = st.session_state.get(
     "selected_material_id"
 )
 
+selected_material = None
 
-# If nothing is selected, use the latest material
+if selected_id is not None:
 
-if not selected_id and materials:
-
-    selected_id = materials[-1]["id"]
-
-    st.session_state[
-        "selected_material_id"
-    ] = selected_id
-
-
-selected_material = next(
-    (
-        material
-        for material in materials
-        if material["id"] == selected_id
-    ),
-    None
-)
+    selected_material = get_material(
+        material_id=selected_id,
+        user_id=user_id,
+    )
 
 
 # =========================================================
@@ -184,7 +151,9 @@ st.divider()
 # FLASHCARD SETTINGS
 # =========================================================
 
-st.subheader("Flashcard Settings")
+st.subheader(
+    "Flashcard Settings"
+)
 
 number_of_cards = st.selectbox(
     "Number of flashcards",
@@ -193,7 +162,11 @@ number_of_cards = st.selectbox(
 
 difficulty = st.selectbox(
     "Difficulty",
-    ["Easy", "Medium", "Hard"]
+    [
+        "Easy",
+        "Medium",
+        "Hard"
+    ]
 )
 
 
@@ -253,7 +226,10 @@ SELECTED STUDY MATERIAL:
 
             raw_flashcards = response.text.strip()
 
-            # Remove accidental markdown fences
+
+            # =================================================
+            # REMOVE ACCIDENTAL MARKDOWN FENCES
+            # =================================================
 
             if raw_flashcards.startswith("```"):
 
@@ -270,17 +246,23 @@ SELECTED STUDY MATERIAL:
                 raw_flashcards = raw_flashcards.strip()
 
 
+            # =================================================
+            # PARSE FLASHCARDS
+            # =================================================
+
             flashcards = json.loads(
                 raw_flashcards
             )
 
 
-            # Validate basic structure
+            # =================================================
+            # VALIDATE BASIC STRUCTURE
+            # =================================================
 
             if not isinstance(
                 flashcards,
                 list
-            ):
+            ) or not flashcards:
 
                 raise ValueError(
                     "Invalid flashcard format."
@@ -299,9 +281,21 @@ SELECTED STUDY MATERIAL:
                     )
 
 
+            # =================================================
+            # STORE FLASHCARDS IN SESSION
+            # =================================================
+
             st.session_state[
                 "flashcards"
             ] = flashcards
+
+            st.session_state[
+                "flashcard_material_id"
+            ] = selected_material["id"]
+
+            st.session_state[
+                "flashcard_difficulty"
+            ] = difficulty
 
             st.session_state[
                 "flashcard_index"
@@ -335,9 +329,17 @@ SELECTED STUDY MATERIAL:
 # DISPLAY FLASHCARDS
 # =========================================================
 
-if "flashcards" in st.session_state:
+if (
+    "flashcards" in st.session_state
+    and
+    st.session_state.get(
+        "flashcard_material_id"
+    ) == selected_material["id"]
+):
 
-    flashcards = st.session_state["flashcards"]
+    flashcards = st.session_state[
+        "flashcards"
+    ]
 
     index = st.session_state.get(
         "flashcard_index",
@@ -351,15 +353,22 @@ if "flashcards" in st.session_state:
 
     st.divider()
 
-    st.header("Your Flashcards")
+    st.header(
+        "Your Flashcards"
+    )
+
 
     # =====================================================
     # PROGRESS
     # =====================================================
 
-    progress = (index + 1) / len(flashcards)
+    progress = (
+        index + 1
+    ) / len(flashcards)
 
-    st.progress(progress)
+    st.progress(
+        progress
+    )
 
     st.caption(
         f"Card {index + 1} of {len(flashcards)}"
@@ -373,6 +382,7 @@ if "flashcards" in st.session_state:
     # =====================================================
 
     card = flashcards[index]
+
 
     if not revealed:
 
@@ -398,6 +408,7 @@ if "flashcards" in st.session_state:
             ] = True
 
             st.rerun()
+
 
     else:
 
@@ -491,7 +502,6 @@ if "flashcards" in st.session_state:
             "🎉 You've reached the end of your flashcards!"
         )
 
-  
 
 # =========================================================
 # NAVIGATION

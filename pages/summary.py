@@ -1,12 +1,17 @@
 import streamlit as st
 import os
-import json
 
 from dotenv import load_dotenv
 from google import genai
+
 from components.navigation import show_navigation
 from components.footer import show_footer
-from components.authentication import require_authentication
+from components.authentication import (
+    require_authentication,
+    get_current_user_id,
+)
+from database.materials import get_material
+
 
 # =========================================================
 # PAGE SETTINGS
@@ -20,41 +25,6 @@ st.set_page_config(
 
 require_authentication()
 show_navigation()
-
-
-# =========================================================
-# STORAGE
-# =========================================================
-
-DATA_DIR = "data"
-MATERIALS_FILE = os.path.join(
-    DATA_DIR,
-    "materials.json"
-)
-
-
-# =========================================================
-# LOAD MATERIALS
-# =========================================================
-
-def load_materials():
-
-    if not os.path.exists(MATERIALS_FILE):
-        return []
-
-    try:
-
-        with open(
-            MATERIALS_FILE,
-            "r",
-            encoding="utf-8"
-        ) as file:
-
-            return json.load(file)
-
-    except (json.JSONDecodeError, OSError):
-
-        return []
 
 
 # =========================================================
@@ -93,30 +63,36 @@ st.divider()
 
 
 # =========================================================
-# GET SELECTED MATERIAL
+# GET CURRENT USER
 # =========================================================
 
-materials = load_materials()
+user_id = get_current_user_id()
+
+if user_id is None:
+
+    st.error(
+        "Your session has expired. Please log in again."
+    )
+
+    st.stop()
+
+
+# =========================================================
+# GET SELECTED MATERIAL
+# =========================================================
 
 selected_id = st.session_state.get(
     "selected_material_id"
 )
 
-if not selected_id and materials:
-    selected_id = materials[-1]["id"]
+selected_material = None
 
-    st.session_state[
-        "selected_material_id"
-    ] = selected_id
+if selected_id is not None:
 
-selected_material = next(
-    (
-        material
-        for material in materials
-        if material["id"] == selected_id
-    ),
-    None
-)
+    selected_material = get_material(
+        material_id=selected_id,
+        user_id=user_id,
+    )
 
 
 # =========================================================
@@ -137,6 +113,7 @@ if not selected_material:
         "Go to Materials",
         type="primary"
     ):
+
         st.switch_page(
             "pages/materials.py"
         )
@@ -144,6 +121,7 @@ if not selected_material:
     show_footer()
 
     st.stop()
+
 
 # =========================================================
 # MATERIAL INFO
@@ -212,14 +190,10 @@ Study material:
                 "summary_material_id"
             ] = selected_material["id"]
 
-        except Exception as e:
+        except Exception:
 
             st.error(
                 "Something went wrong while generating the summary."
-            )
-
-            st.code(
-                str(e)
             )
 
 
@@ -276,5 +250,6 @@ with col2:
         st.switch_page(
             "pages/tutor.py"
         )
+
 
 show_footer()

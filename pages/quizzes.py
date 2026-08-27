@@ -1,12 +1,18 @@
 import streamlit as st
-import os
 import json
+import os
 
 from dotenv import load_dotenv
 from google import genai
+
 from components.navigation import show_navigation
 from components.footer import show_footer
-from components.authentication import require_authentication
+from components.authentication import (
+    require_authentication,
+    get_current_user_id,
+)
+
+from database.materials import get_material
 
 
 # =========================================================
@@ -21,51 +27,6 @@ st.set_page_config(
 
 require_authentication()
 show_navigation()
-
-
-# =========================================================
-# STORAGE
-# =========================================================
-
-BASE_DIR = os.path.dirname(
-    os.path.dirname(
-        os.path.abspath(__file__)
-    )
-)
-
-DATA_DIR = os.path.join(
-    BASE_DIR,
-    "data"
-)
-
-MATERIALS_FILE = os.path.join(
-    DATA_DIR,
-    "materials.json"
-)
-
-
-# =========================================================
-# LOAD MATERIALS
-# =========================================================
-
-def load_materials():
-
-    if not os.path.exists(MATERIALS_FILE):
-        return []
-
-    try:
-
-        with open(
-            MATERIALS_FILE,
-            "r",
-            encoding="utf-8"
-        ) as file:
-
-            return json.load(file)
-
-    except (json.JSONDecodeError, OSError):
-
-        return []
 
 
 # =========================================================
@@ -107,35 +68,36 @@ st.divider()
 
 
 # =========================================================
-# GET SELECTED MATERIAL
+# GET CURRENT USER
 # =========================================================
 
-materials = load_materials()
+user_id = get_current_user_id()
+
+if user_id is None:
+
+    st.error(
+        "Your session has expired. Please log in again."
+    )
+
+    st.stop()
+
+
+# =========================================================
+# GET SELECTED MATERIAL
+# =========================================================
 
 selected_id = st.session_state.get(
     "selected_material_id"
 )
 
+selected_material = None
 
-# Use latest material if nothing is selected
+if selected_id is not None:
 
-if not selected_id and materials:
-
-    selected_id = materials[-1]["id"]
-
-    st.session_state[
-        "selected_material_id"
-    ] = selected_id
-
-
-selected_material = next(
-    (
-        material
-        for material in materials
-        if material["id"] == selected_id
-    ),
-    None
-)
+    selected_material = get_material(
+        material_id=selected_id,
+        user_id=user_id,
+    )
 
 
 # =========================================================
@@ -160,8 +122,9 @@ if not selected_material:
         st.switch_page(
             "pages/materials.py"
         )
+
     show_footer()
-    
+
     st.stop()
 
 
@@ -277,7 +240,9 @@ Selected study material:
             raw_quiz = response.text.strip()
 
 
-            # Remove accidental markdown fences
+            # =================================================
+            # REMOVE ACCIDENTAL MARKDOWN FENCES
+            # =================================================
 
             if raw_quiz.startswith("```"):
 
@@ -294,12 +259,18 @@ Selected study material:
                 raw_quiz = raw_quiz.strip()
 
 
+            # =================================================
+            # PARSE QUIZ
+            # =================================================
+
             quiz = json.loads(
                 raw_quiz
             )
 
 
-            # Basic validation
+            # =================================================
+            # BASIC VALIDATION
+            # =================================================
 
             if not isinstance(
                 quiz,
@@ -335,7 +306,9 @@ Selected study material:
                     )
 
 
-            # Store quiz
+            # =================================================
+            # STORE QUIZ IN SESSION
+            # =================================================
 
             st.session_state[
                 "quiz"
@@ -635,4 +608,5 @@ with col2:
             "app.py"
         )
 
-show_footer()        
+
+show_footer()

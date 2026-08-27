@@ -6,6 +6,7 @@ from components.footer import show_footer
 from components.authentication import (
     is_authenticated,
     show_authentication_page,
+    get_current_user_id,
 )
 
 
@@ -22,11 +23,34 @@ st.set_page_config(
     initial_sidebar_state="collapsed"
 )
 
+
+# =========================================================
+# AUTHENTICATION
+# =========================================================
+
 if not is_authenticated():
+
     show_authentication_page()
+
     st.stop()
 
+
 show_navigation()
+
+
+# =========================================================
+# GET CURRENT USER
+# =========================================================
+
+user_id = get_current_user_id()
+
+if user_id is None:
+
+    st.error(
+        "Your session has expired. Please log in again."
+    )
+
+    st.stop()
 
 
 # =========================================================
@@ -35,7 +59,9 @@ show_navigation()
 
 st.write("")
 
-st.title("Your Learning Dashboard")
+st.title(
+    "Your Learning Dashboard"
+)
 
 st.caption(
     "Everything you need to learn, understand, and improve."
@@ -50,7 +76,9 @@ st.write("")
 
 with st.container(border=True):
 
-    st.caption("WELCOME TO MENTORISE")
+    st.caption(
+        "WELCOME TO MENTORISE"
+    )
 
     st.subheader(
         "Your learning workspace."
@@ -127,7 +155,9 @@ with st.container(border=True):
 st.write("")
 st.write("")
 
-st.header("Your Learning Space")
+st.header(
+    "Your Learning Space"
+)
 
 st.caption(
     "Everything you've been working on."
@@ -147,9 +177,9 @@ space1, space2 = st.columns(
 
 with space1:
 
-   with st.container(
-    border=True
-):
+    with st.container(
+        border=True
+    ):
 
         st.caption(
             "CURRENT MATERIAL"
@@ -163,8 +193,6 @@ with space1:
             "Upload a PDF to start studying with "
             "Mentorise's AI-powered tools."
         )
-
-        # Consistent spacing before button
 
         st.write("")
         st.write("")
@@ -187,9 +215,10 @@ with space1:
 
 with space2:
 
-     with st.container(
-    border=True
-):
+    with st.container(
+        border=True
+    ):
+
         st.caption(
             "YOUR PROGRESS"
         )
@@ -199,11 +228,9 @@ with space2:
         )
 
         st.write(
-            "Complete a quiz to start tracking your progress" 
-            " with Mentorise's AI-powered tools."
+            "Complete a quiz to start tracking your progress "
+            "with Mentorise's AI-powered tools."
         )
-
-        # Consistent spacing before button
 
         st.write("")
         st.write("")

@@ -1,13 +1,21 @@
 import streamlit as st
 import os
-import json
 from datetime import datetime
 from pypdf import PdfReader
 
 from components.navigation import show_navigation
 from components.footer import show_footer
-from components.authentication import require_authentication
+from components.authentication import (
+    require_authentication,
+    get_current_user_id,
+)
 
+from database.materials import (
+    create_material,
+    get_user_materials,
+    get_material,
+    delete_material as delete_material_from_db,
+)
 
 # =========================================================
 # PAGE SETTINGS
@@ -33,7 +41,6 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 DATA_DIR = BASE_DIR / "data"
 MATERIALS_DIR = DATA_DIR / "materials"
-MATERIALS_FILE = DATA_DIR / "materials.json"
 
 DATA_DIR.mkdir(exist_ok=True)
 MATERIALS_DIR.mkdir(exist_ok=True)
@@ -42,47 +49,27 @@ MATERIALS_DIR.mkdir(exist_ok=True)
 # HELPERS
 # =========================================================
 
+
 def load_materials():
 
-    if not os.path.exists(MATERIALS_FILE):
+    user_id = get_current_user_id()
+
+    if user_id is None:
         return []
 
-    try:
-
-        with open(MATERIALS_FILE, "r", encoding="utf-8") as file:
-            return json.load(file)
-
-    except (json.JSONDecodeError, OSError):
-
-        return []
-
-
-def save_materials(materials):
-
-    with open(
-        MATERIALS_FILE,
-        "w",
-        encoding="utf-8"
-    ) as file:
-
-        json.dump(
-            materials,
-            file,
-            indent=4
-        )
+    return get_user_materials(user_id)
 
 
 def delete_material(material_id):
 
-    materials = load_materials()
+    user_id = get_current_user_id()
 
-    material = next(
-        (
-            item
-            for item in materials
-            if item["id"] == material_id
-        ),
-        None
+    if user_id is None:
+        return
+
+    material = get_material(
+        material_id,
+        user_id,
     )
 
     if not material:
@@ -91,18 +78,15 @@ def delete_material(material_id):
     file_path = material.get("file_path")
 
     if file_path:
-     file_path = Path(file_path)
+        file_path = Path(file_path)
 
-    if file_path.exists():
-        file_path.unlink()
+        if file_path.exists():
+            file_path.unlink()
 
-    materials = [
-        item
-        for item in materials
-        if item["id"] != material_id
-    ]
-
-    save_materials(materials)
+    delete_material_from_db(
+        material_id,
+        user_id,
+    )
 
     if st.session_state.get("selected_material_id") == material_id:
 
@@ -110,7 +94,6 @@ def delete_material(material_id):
             "selected_material_id",
             None
         )
-
 
 # =========================================================
 # HEADER
@@ -169,21 +152,21 @@ if pdf:
 
                 text += page.extract_text() or ""
 
-            if not text.strip():
+                if not text.strip():
 
-                st.warning(
+                   st.warning(
                     "I couldn't extract readable text from this PDF."
                 )
 
             else:
 
-                material_id = (
+                upload_id = (
                     datetime.now()
                     .strftime("%Y%m%d%H%M%S%f")
                 )
 
                 safe_name = (
-                    f"{material_id}_{pdf.name}"
+                    f"{upload_id}_{pdf.name}"
                     .replace("/", "_")
                     .replace("\\", "_")
                 )
@@ -200,8 +183,6 @@ if pdf:
                     )
 
                 material = {
-
-                    "id": material_id,
 
                     "name": os.path.splitext(
                         pdf.name
@@ -222,9 +203,25 @@ if pdf:
                     )
                 }
 
-                materials.append(material)
+                user_id = get_current_user_id()
 
-                save_materials(materials)
+                if user_id is None:
+
+                    st.error(
+                        "Your session has expired. Please log in again."
+                    )
+
+                    st.stop()
+
+                material_id = create_material(
+                    user_id=user_id,
+                    title=material["name"],
+                    original_filename=material["original_name"],
+                    stored_file_path=material["file_path"],
+                    extracted_text=material["text"],
+                    page_count=material["pages"],
+                    character_count=material["characters"],
+                )
 
                 st.success(
                     f"{pdf.name} saved successfully."
@@ -239,7 +236,6 @@ if pdf:
             st.error(
                 f"Something went wrong while processing the PDF: {error}"
             )
-
 
 # =========================================================
 # MATERIAL LIST

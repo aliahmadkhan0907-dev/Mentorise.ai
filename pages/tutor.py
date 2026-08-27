@@ -1,12 +1,21 @@
 import streamlit as st
 import os
-import json
 
 from dotenv import load_dotenv
 from google import genai
+
 from components.navigation import show_navigation
 from components.footer import show_footer
-from components.authentication import require_authentication
+from components.authentication import (
+    require_authentication,
+    get_current_user_id,
+)
+from database.materials import get_material
+from database.conversations import (
+    get_conversation,
+    save_conversation,
+    delete_conversation,
+)
 
 
 # =========================================================
@@ -21,135 +30,6 @@ st.set_page_config(
 
 require_authentication()
 show_navigation()
-
-
-# =========================================================
-# STORAGE
-# =========================================================
-
-BASE_DIR = os.path.dirname(
-    os.path.dirname(
-        os.path.abspath(__file__)
-    )
-)
-
-DATA_DIR = os.path.join(
-    BASE_DIR,
-    "data"
-)
-
-MATERIALS_FILE = os.path.join(
-    DATA_DIR,
-    "materials.json"
-)
-
-CONVERSATIONS_DIR = os.path.join(
-    DATA_DIR,
-    "conversations"
-)
-
-os.makedirs(
-    CONVERSATIONS_DIR,
-    exist_ok=True
-)
-
-
-# =========================================================
-# MATERIAL HELPERS
-# =========================================================
-
-def load_materials():
-
-    if not os.path.exists(MATERIALS_FILE):
-        return []
-
-    try:
-
-        with open(
-            MATERIALS_FILE,
-            "r",
-            encoding="utf-8"
-        ) as file:
-
-            return json.load(file)
-
-    except (json.JSONDecodeError, OSError):
-
-        return []
-
-
-# =========================================================
-# CONVERSATION HELPERS
-# =========================================================
-
-def get_conversation_file(material_id):
-
-    return os.path.join(
-        CONVERSATIONS_DIR,
-        f"{material_id}.json"
-    )
-
-
-def load_conversation(material_id):
-
-    file_path = get_conversation_file(
-        material_id
-    )
-
-    if not os.path.exists(file_path):
-        return []
-
-    try:
-
-        with open(
-            file_path,
-            "r",
-            encoding="utf-8"
-        ) as file:
-
-            return json.load(file)
-
-    except (json.JSONDecodeError, OSError):
-
-        return []
-
-
-def save_conversation(
-    material_id,
-    conversation
-):
-
-    file_path = get_conversation_file(
-        material_id
-    )
-
-    with open(
-        file_path,
-        "w",
-        encoding="utf-8"
-    ) as file:
-
-        json.dump(
-            conversation,
-            file,
-            indent=4,
-            ensure_ascii=False
-        )
-
-
-def delete_conversation(
-    material_id
-):
-
-    file_path = get_conversation_file(
-        material_id
-    )
-
-    if os.path.exists(file_path):
-
-        os.remove(
-            file_path
-        )
 
 
 # =========================================================
@@ -190,35 +70,36 @@ st.divider()
 
 
 # =========================================================
-# GET MATERIAL
+# GET CURRENT USER
 # =========================================================
 
-materials = load_materials()
+user_id = get_current_user_id()
+
+if user_id is None:
+
+    st.error(
+        "Your session has expired. Please log in again."
+    )
+
+    st.stop()
+
+
+# =========================================================
+# GET SELECTED MATERIAL
+# =========================================================
 
 selected_id = st.session_state.get(
     "selected_material_id"
 )
 
+selected_material = None
 
-# If nothing is selected, use the latest material
+if selected_id is not None:
 
-if not selected_id and materials:
-
-    selected_id = materials[-1]["id"]
-
-    st.session_state[
-        "selected_material_id"
-    ] = selected_id
-
-
-selected_material = next(
-    (
-        material
-        for material in materials
-        if material["id"] == selected_id
-    ),
-    None
-)
+    selected_material = get_material(
+        material_id=selected_id,
+        user_id=user_id,
+    )
 
 
 # =========================================================
@@ -245,7 +126,7 @@ if not selected_material:
         )
 
     show_footer()
-    
+
     st.stop()
 
 
@@ -277,11 +158,11 @@ chat_key = (
     f"tutor_chat_{selected_material['id']}"
 )
 
-
 if chat_key not in st.session_state:
 
-    st.session_state[chat_key] = load_conversation(
-        selected_material["id"]
+    st.session_state[chat_key] = get_conversation(
+        user_id=user_id,
+        material_id=selected_material["id"],
     )
 
 
@@ -414,21 +295,17 @@ STUDENT'S NEW QUESTION:
                 )
 
                 save_conversation(
-                    selected_material["id"],
-                    conversation
+                    user_id=user_id,
+                    material_id=selected_material["id"],
+                    messages=conversation,
                 )
 
-            except Exception as e:
+            except Exception:
 
-                # Remove the unanswered question
                 conversation.pop()
 
                 st.error(
                     "Something went wrong while asking the AI Tutor."
-                )
-
-                st.code(
-                    str(e)
                 )
 
 
@@ -447,7 +324,8 @@ if st.session_state[chat_key]:
         st.session_state[chat_key] = []
 
         delete_conversation(
-            selected_material["id"]
+            user_id=user_id,
+            material_id=selected_material["id"],
         )
 
         st.rerun()
@@ -484,4 +362,6 @@ with col2:
         st.switch_page(
             "pages/quizzes.py"
         )
-show_footer()         
+
+
+show_footer()
