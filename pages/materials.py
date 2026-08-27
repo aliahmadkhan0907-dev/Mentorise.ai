@@ -6,6 +6,7 @@ from pypdf import PdfReader
 
 from components.navigation import show_navigation
 from components.footer import show_footer
+from components.authentication import require_authentication
 
 
 # =========================================================
@@ -18,6 +19,7 @@ st.set_page_config(
     layout="wide"
 )
 
+require_authentication()
 show_navigation()
 
 
@@ -347,7 +349,7 @@ if selected_id:
             "What would you like to do with this material?"
         )
 
-        col1, col2, col3 = st.columns(3)
+        col1, col2, col3, col4 = st.columns(4)
 
         with col1:
 
@@ -380,6 +382,17 @@ if selected_id:
 
                 st.switch_page(
                     "pages/quizzes.py"
+                )
+
+        with col4:
+
+            if st.button(
+                "Flashcards",
+                use_container_width=True
+            ):
+
+                st.switch_page(
+                    "pages/flashcards.py"
                 )
 
 

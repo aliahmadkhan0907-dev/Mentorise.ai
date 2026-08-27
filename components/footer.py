@@ -8,5 +8,5 @@ def show_footer():
     st.divider()
 
     st.caption(
-        "MENTORISE.ai  •  Meant to Rise.  •  Built by Ali Ahmad Khan"
+        "Mentorise.ai  •  Meant to Rise.  •  Built by Ali Ahmad Khan"
     )

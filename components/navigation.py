@@ -1,76 +1,110 @@
 import streamlit as st
 import base64
 
+from components.authentication import get_current_user_name, logout_user
+
 
 def show_navigation():
 
-    # Load logo
-    with open("assets/logoo.png", "rb") as f:
-        logo_base64 = base64.b64encode(f.read()).decode()
+    # =========================================================
+    # LOAD LOGO
+    # =========================================================
 
-    logo_col, dashboard_col, materials_col, summary_col, tutor_col, quiz_col = st.columns(
-        [0.8, 1.2, 1.1, 0.9, 1, 0.9]
+    with open("assets/wordmark.png", "rb") as file:
+        logo = base64.b64encode(file.read()).decode()
+
+
+    # =========================================================
+    # HEADER STYLE
+    # =========================================================
+
+    st.markdown(
+        """
+        <style>
+
+        .mentorise-logo img {
+            display: block;
+        }
+
+        </style>
+        """,
+        unsafe_allow_html=True
     )
 
-    # Logo → Dashboard
-    with logo_col:
+
+    # =========================================================
+    # HEADER
+    # =========================================================
+
+    logo_column, navigation_column = st.columns(
+        [2.25, 3.75],
+        vertical_alignment="center"
+    )
+
+        # -----------------------------------------------------
+        # LOGO
+        # -----------------------------------------------------
+
+    with logo_column:
 
         st.markdown(
             f"""
-            <a href="/" target="_self" style="text-decoration: none;">
+            <div class="mentorise-logo">
                 <img
-                    src="data:image/png;base64,{logo_base64}"
-                    width="42"
-                    style="
-                        cursor: pointer;
-                        transition: transform 0.2s ease;
-                    "
-                    onmouseover="this.style.transform='scale(1.08)'"
-                    onmouseout="this.style.transform='scale(1)'"
+                    src="data:image/png;base64,{logo}"
+                    width="155"
                 >
-            </a>
+            </div>
             """,
             unsafe_allow_html=True
         )
 
-    # Dashboard
-    with dashboard_col:
-        st.page_link(
-            "app.py",
-            label="Dashboard",
-            use_container_width=True
-        )
 
-    # Materials
-    with materials_col:
-        st.page_link(
-            "pages/materials.py",
-            label="Materials",
-            use_container_width=True
-        )
+        # -----------------------------------------------------
+        # NAVIGATION
+        # -----------------------------------------------------
 
-    # Summary
-    with summary_col:
-        st.page_link(
-            "pages/summary.py",
-            label="Summary",
-            use_container_width=True
-        )
+    with navigation_column:
 
-    # AI Tutor
-    with tutor_col:
-        st.page_link(
-            "pages/tutor.py",
-            label="AI Tutor",
-            use_container_width=True
-        )
+        with st.container(
+            horizontal=True,
+            horizontal_alignment="right",
+            vertical_alignment="center",
+            gap="small"
+        ):
 
-    # Quizzes
-    with quiz_col:
-        st.page_link(
-            "pages/quizzes.py",
-            label="Quizzes",
-            use_container_width=True
-        )
+            st.page_link(
+                "app.py",
+                label="Dashboard"
+            )
+
+            st.page_link(
+                "pages/materials.py",
+                label="Materials"
+            )
+
+            st.page_link(
+                "pages/summary.py",
+                label="Summary"
+            )
+
+            st.page_link(
+                "pages/tutor.py",
+                label="AI Tutor"
+            )
+
+            st.page_link(
+                "pages/quizzes.py",
+                label="Quizzes"
+            )
+
+            st.page_link(
+                "pages/flashcards.py",
+                label="Flashcards"
+            )
+
+            if st.button("Logout", key="navigation_logout"):
+                logout_user()
+                st.switch_page("app.py")
 
     st.divider()

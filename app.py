@@ -3,6 +3,10 @@ import os
 
 from components.navigation import show_navigation
 from components.footer import show_footer
+from components.authentication import (
+    is_authenticated,
+    show_authentication_page,
+)
 
 
 # =========================================================
@@ -18,24 +22,25 @@ st.set_page_config(
     initial_sidebar_state="collapsed"
 )
 
+if not is_authenticated():
+    show_authentication_page()
+    st.stop()
+
 show_navigation()
 
 
 # =========================================================
-# MAIN HEADER
+# HEADER
 # =========================================================
 
-st.write("")
 st.write("")
 
 st.title("Your Learning Dashboard")
 
-st.write(
+st.caption(
     "Everything you need to learn, understand, and improve."
 )
 
-st.write("")
-st.divider()
 st.write("")
 
 
@@ -43,90 +48,76 @@ st.write("")
 # WELCOME
 # =========================================================
 
-st.header("Welcome to Mentorise.")
+with st.container(border=True):
 
-st.write(
-    "Choose how you want to continue your learning journey."
-)
+    st.caption("WELCOME TO MENTORISE")
 
-st.write("")
-st.write("")
+    st.subheader(
+        "Your learning workspace."
+    )
+
+    st.write(
+        "Upload your study material, learn with AI, "
+        "and test your understanding — all in one place."
+    )
+
+    st.write("")
+
+    col1, col2, col3 = st.columns(
+        3,
+        gap="medium"
+    )
 
 
-# =========================================================
-# MAIN FEATURES
-# =========================================================
+    # -----------------------------------------------------
+    # MATERIALS
+    # -----------------------------------------------------
 
-col1, col2, col3 = st.columns(
-    3,
-    gap="large"
-)
-
-
-with col1:
-
-    with st.container(border=True):
-
-        st.caption("01")
-
-        st.subheader("Study Materials")
-
-        st.write(
-            "Upload your notes, textbooks, and PDFs "
-            "to start learning with Mentorise."
-        )
-
-        st.write("")
+    with col1:
 
         if st.button(
-            "Open Materials",
+            "Open Materials →",
+            key="dashboard_open_materials",
             use_container_width=True
         ):
-            st.switch_page("pages/materials.py")
+
+            st.switch_page(
+                "pages/materials.py"
+            )
 
 
-with col2:
+    # -----------------------------------------------------
+    # AI TUTOR
+    # -----------------------------------------------------
 
-    with st.container(border=True):
-
-        st.caption("02")
-
-        st.subheader("AI Tutor")
-
-        st.write(
-            "Ask questions about your study material "
-            "and get personalized explanations."
-        )
-
-        st.write("")
+    with col2:
 
         if st.button(
-            "Open AI Tutor",
+            "Ask AI Tutor →",
+            key="dashboard_ask_tutor",
             use_container_width=True
         ):
-            st.switch_page("pages/tutor.py")
+
+            st.switch_page(
+                "pages/tutor.py"
+            )
 
 
-with col3:
+    # -----------------------------------------------------
+    # QUIZ
+    # -----------------------------------------------------
 
-    with st.container(border=True):
-
-        st.caption("03")
-
-        st.subheader("Quizzes")
-
-        st.write(
-            "Test your understanding with AI-generated "
-            "questions based on your material."
-        )
-
-        st.write("")
+    with col3:
 
         if st.button(
-            "Open Quizzes",
+            "Take a Quiz →",
+            key="dashboard_take_quiz",
             use_container_width=True
         ):
-            st.switch_page("pages/quizzes.py")
+
+            st.switch_page(
+                "pages/quizzes.py"
+            )
 
 
 # =========================================================
@@ -135,18 +126,14 @@ with col3:
 
 st.write("")
 st.write("")
-st.divider()
-st.write("")
-st.write("")
 
 st.header("Your Learning Space")
 
-st.write(
-    "Keep track of what you're studying and how you're progressing."
+st.caption(
+    "Everything you've been working on."
 )
 
 st.write("")
-
 
 space1, space2 = st.columns(
     2,
@@ -154,70 +141,121 @@ space1, space2 = st.columns(
 )
 
 
+# =========================================================
+# CURRENT MATERIAL
+# =========================================================
+
 with space1:
 
-    with st.container(border=True):
+   with st.container(
+    border=True
+):
 
-        st.subheader("Current Material")
-
-        st.write(
-            "No study material uploaded yet."
+        st.caption(
+            "CURRENT MATERIAL"
         )
 
+        st.subheader(
+            "Ready to learn?"
+        )
+
+        st.write(
+            "Upload a PDF to start studying with "
+            "Mentorise's AI-powered tools."
+        )
+
+        # Consistent spacing before button
+
+        st.write("")
+        st.write("")
         st.write("")
 
         if st.button(
-            "Add Material",
+            "Add Study Material →",
+            key="dashboard_add_material",
             use_container_width=True
         ):
-            st.switch_page("pages/materials.py")
 
+            st.switch_page(
+                "pages/materials.py"
+            )
+
+
+# =========================================================
+# YOUR PROGRESS
+# =========================================================
 
 with space2:
 
-    with st.container(border=True):
-
-        st.subheader("Your Progress")
-
-        st.write(
-            "Complete your first quiz to start "
-            "tracking your learning progress."
+     with st.container(
+    border=True
+):
+        st.caption(
+            "YOUR PROGRESS"
         )
 
+        st.subheader(
+            "Build your learning streak."
+        )
+
+        st.write(
+            "Complete a quiz to start tracking your progress" 
+            " with Mentorise's AI-powered tools."
+        )
+
+        # Consistent spacing before button
+
+        st.write("")
         st.write("")
 
         if st.button(
-            "Take a Quiz",
+            "Start a Quiz →",
+            key="dashboard_start_quiz",
             use_container_width=True
         ):
-            st.switch_page("pages/quizzes.py")
+
+            st.switch_page(
+                "pages/quizzes.py"
+            )
 
 
 # =========================================================
-# QUICK START
+# GET STARTED
 # =========================================================
 
 st.write("")
 st.write("")
-st.divider()
-st.write("")
-st.write("")
 
-st.header("Quick Start")
-
-st.write(
-    "New to Mentorise? Start by uploading your study material."
-)
-
-st.write("")
-
-if st.button(
-    "Upload Study Material",
-    type="primary"
+with st.container(
+    border=True
 ):
-    st.switch_page("pages/materials.py")
 
-   
+    st.caption(
+        "GET STARTED"
+    )
+
+    st.subheader(
+        "Ready when you are."
+    )
+
+    st.write(
+        "Upload your first study material and let "
+        "Mentorise turn it into an interactive learning experience."
+    )
+
+    st.write("")
+
+    if st.button(
+        "Upload Study Material",
+        key="dashboard_upload_material",
+        type="primary"
+    ):
+
+        st.switch_page(
+            "pages/materials.py"
+        )
+
+
 # =========================================================
 # FOOTER
 # =========================================================

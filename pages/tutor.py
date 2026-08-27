@@ -6,6 +6,7 @@ from dotenv import load_dotenv
 from google import genai
 from components.navigation import show_navigation
 from components.footer import show_footer
+from components.authentication import require_authentication
 
 
 # =========================================================
@@ -18,6 +19,7 @@ st.set_page_config(
     layout="wide"
 )
 
+require_authentication()
 show_navigation()
 
 
