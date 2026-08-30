@@ -61,6 +61,7 @@ def create_test_material(user_id):
         extracted_text="Test material for conversation testing.",
         page_count=1,
         character_count=40,
+        file_hash="conversation-test-file-hash",
     )
 
 
