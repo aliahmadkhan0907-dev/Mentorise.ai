@@ -19,7 +19,12 @@ from database.connection import get_connection
 
 
 logger = logging.getLogger(__name__)
-password_hasher = PasswordHasher()
+password_hasher = PasswordHasher(
+    time_cost=3,
+    memory_cost=65536,
+    parallelism=4,
+)
+
 EMAIL_PATTERN = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 MINIMUM_PASSWORD_LENGTH = 12
 MAXIMUM_PASSWORD_BYTES = 1024

@@ -35,9 +35,7 @@ show_navigation()
 
 load_dotenv()
 
-api_key = os.getenv(
-    "GEMINI_API_KEY"
-)
+api_key = os.getenv("GEMINI_API_KEY")
 
 if not api_key:
 
@@ -155,19 +153,131 @@ st.subheader(
     "Flashcard Settings"
 )
 
-number_of_cards = st.selectbox(
-    "Number of flashcards",
-    [5, 10, 15, 20]
-)
+col1, col2 = st.columns(2)
 
-difficulty = st.selectbox(
-    "Difficulty",
-    [
-        "Easy",
-        "Medium",
-        "Hard"
+
+with col1:
+
+    number_of_cards = st.selectbox(
+        "Number of flashcards",
+        [5, 10, 15, 20]
+    )
+
+
+with col2:
+
+    difficulty = st.selectbox(
+        "Difficulty",
+        [
+            "Easy",
+            "Medium",
+            "Hard"
+        ]
+    )
+
+
+# =========================================================
+# FLASHCARD VALIDATION
+# =========================================================
+
+def validate_flashcards(
+    flashcards,
+    expected_count
+):
+
+    if not isinstance(
+        flashcards,
+        list
+    ):
+
+        raise ValueError(
+            "Flashcards must be returned as a list."
+        )
+
+
+    if len(flashcards) != expected_count:
+
+        raise ValueError(
+            f"Expected {expected_count} flashcards, "
+            f"but received {len(flashcards)}."
+        )
+
+
+    for index, card in enumerate(
+        flashcards
+    ):
+
+        if not isinstance(
+            card,
+            dict
+        ):
+
+            raise ValueError(
+                f"Flashcard {index + 1} is not a valid object."
+            )
+
+
+        required_fields = [
+            "question",
+            "answer"
+        ]
+
+
+        if not all(
+            field in card
+            for field in required_fields
+        ):
+
+            raise ValueError(
+                f"Flashcard {index + 1} is missing "
+                "required fields."
+            )
+
+
+        if not isinstance(
+            card["question"],
+            str
+        ) or not card["question"].strip():
+
+            raise ValueError(
+                f"Flashcard {index + 1} has an invalid question."
+            )
+
+
+        if not isinstance(
+            card["answer"],
+            str
+        ) or not card["answer"].strip():
+
+            raise ValueError(
+                f"Flashcard {index + 1} has an invalid answer."
+            )
+
+
+        if set(card.keys()) != {
+            "question",
+            "answer"
+        }:
+
+            raise ValueError(
+                f"Flashcard {index + 1} contains unexpected fields."
+            )
+
+
+    questions = [
+        card["question"].strip().casefold()
+        for card in flashcards
     ]
-)
+
+
+    if len(questions) != len(set(questions)):
+
+        raise ValueError(
+            "Duplicate flashcard questions were detected."
+        )
+
+
+    return True
 
 
 # =========================================================
@@ -179,11 +289,7 @@ if st.button(
     type="primary"
 ):
 
-    with st.spinner(
-        "Mentorise is creating your flashcards..."
-    ):
-
-        prompt = f"""
+    prompt = f"""
 You are Mentorise.ai, an AI learning assistant.
 
 Create a set of study flashcards using ONLY
@@ -193,7 +299,7 @@ Requirements:
 
 - Number of flashcards: {number_of_cards}
 - Difficulty: {difficulty}
-- Each flashcard must contain one clear question
+- Each flashcard must contain exactly one question
   and one accurate answer.
 - Focus on important concepts, definitions,
   facts, formulas, and key ideas.
@@ -202,6 +308,7 @@ Requirements:
 - Do not invent information.
 - Return ONLY valid JSON.
 - Do not use markdown code fences.
+- Return EXACTLY {number_of_cards} flashcards.
 
 Use exactly this JSON structure:
 
@@ -217,112 +324,131 @@ SELECTED STUDY MATERIAL:
 {selected_material["text"]}
 """
 
-        try:
 
-            response = client.models.generate_content(
-                model="gemini-3.5-flash",
-                contents=prompt
-            )
+    flashcards = None
 
-            raw_flashcards = response.text.strip()
+    max_attempts = 2
 
 
-            # =================================================
-            # REMOVE ACCIDENTAL MARKDOWN FENCES
-            # =================================================
+    for attempt in range(
+        max_attempts
+    ):
 
-            if raw_flashcards.startswith("```"):
+        with st.spinner(
+            "Mentorise is creating your flashcards..."
+            if attempt == 0
+            else "The AI response was invalid. Retrying..."
+        ):
 
-                raw_flashcards = raw_flashcards.replace(
-                    "```json",
-                    ""
-                )
+            try:
 
-                raw_flashcards = raw_flashcards.replace(
-                    "```",
-                    ""
-                )
-
-                raw_flashcards = raw_flashcards.strip()
-
-
-            # =================================================
-            # PARSE FLASHCARDS
-            # =================================================
-
-            flashcards = json.loads(
-                raw_flashcards
-            )
-
-
-            # =================================================
-            # VALIDATE BASIC STRUCTURE
-            # =================================================
-
-            if not isinstance(
-                flashcards,
-                list
-            ) or not flashcards:
-
-                raise ValueError(
-                    "Invalid flashcard format."
+                response = client.models.generate_content(
+                    model="gemini-3.5-flash",
+                    contents=prompt
                 )
 
 
-            for card in flashcards:
+                raw_flashcards = (
+                    response.text.strip()
+                    if response.text
+                    else ""
+                )
 
-                if (
-                    "question" not in card
-                    or "answer" not in card
+
+                # =================================================
+                # REMOVE MARKDOWN FENCES
+                # =================================================
+
+                if raw_flashcards.startswith(
+                    "```"
                 ):
 
-                    raise ValueError(
-                        "Invalid flashcard structure."
+                    raw_flashcards = (
+                        raw_flashcards
+                        .replace(
+                            "```json",
+                            ""
+                        )
+                        .replace(
+                            "```",
+                            ""
+                        )
+                        .strip()
                     )
 
 
-            # =================================================
-            # STORE FLASHCARDS IN SESSION
-            # =================================================
+                # =================================================
+                # PARSE JSON
+                # =================================================
 
-            st.session_state[
-                "flashcards"
-            ] = flashcards
-
-            st.session_state[
-                "flashcard_material_id"
-            ] = selected_material["id"]
-
-            st.session_state[
-                "flashcard_difficulty"
-            ] = difficulty
-
-            st.session_state[
-                "flashcard_index"
-            ] = 0
-
-            st.session_state[
-                "flashcard_revealed"
-            ] = False
+                parsed_flashcards = json.loads(
+                    raw_flashcards
+                )
 
 
-        except json.JSONDecodeError:
+                # =================================================
+                # VALIDATE
+                # =================================================
 
-            st.error(
-                "The AI returned an unexpected flashcard format. "
-                "Please try generating the flashcards again."
-            )
+                validate_flashcards(
+                    parsed_flashcards,
+                    number_of_cards
+                )
 
 
-        except Exception as e:
+                flashcards = parsed_flashcards
 
-            st.error(
-                "Something went wrong while generating flashcards."
-            )
+                break
 
-            st.code(
-                str(e)
-            )
+
+            except (
+                json.JSONDecodeError,
+                ValueError
+            ) as error:
+
+                if attempt == max_attempts - 1:
+
+                    st.error(
+                        "Mentorise could not generate a valid "
+                        "flashcard set. Please try again."
+                    )
+
+
+            except Exception:
+
+                if attempt == max_attempts - 1:
+
+                    st.error(
+                        "Something went wrong while generating "
+                        "flashcards. Please try again."
+                    )
+
+
+    # =========================================================
+    # STORE VALID FLASHCARDS
+    # =========================================================
+
+    if flashcards is not None:
+
+        st.session_state[
+            "flashcards"
+        ] = flashcards
+
+        st.session_state[
+            "flashcard_material_id"
+        ] = selected_material["id"]
+
+        st.session_state[
+            "flashcard_difficulty"
+        ] = difficulty
+
+        st.session_state[
+            "flashcard_index"
+        ] = 0
+
+        st.session_state[
+            "flashcard_revealed"
+        ] = False
 
 
 # =========================================================
@@ -351,6 +477,35 @@ if (
         False
     )
 
+
+    # =========================================================
+    # SAFETY CHECK
+    # =========================================================
+
+    if not flashcards:
+
+        st.warning(
+            "No flashcards are available."
+        )
+
+        st.stop()
+
+
+    if index >= len(flashcards):
+
+        index = 0
+
+        st.session_state[
+            "flashcard_index"
+        ] = 0
+
+        st.session_state[
+            "flashcard_revealed"
+        ] = False
+
+        revealed = False
+
+
     st.divider()
 
     st.header(
@@ -358,9 +513,9 @@ if (
     )
 
 
-    # =====================================================
+    # =========================================================
     # PROGRESS
-    # =====================================================
+    # =========================================================
 
     progress = (
         index + 1
@@ -377,9 +532,9 @@ if (
     st.write("")
 
 
-    # =====================================================
-    # FLASHCARD
-    # =====================================================
+    # =========================================================
+    # CURRENT CARD
+    # =========================================================
 
     card = flashcards[index]
 
@@ -421,9 +576,9 @@ if (
         )
 
 
-    # =====================================================
+    # =========================================================
     # CARD NAVIGATION
-    # =====================================================
+    # =========================================================
 
     st.write("")
 
@@ -489,9 +644,9 @@ if (
             st.rerun()
 
 
-    # =====================================================
+    # =========================================================
     # COMPLETION
-    # =====================================================
+    # =========================================================
 
     if (
         index == len(flashcards) - 1
@@ -527,12 +682,12 @@ with col1:
 with col2:
 
     if st.button(
-        "Generate a Quiz →",
+        "Back to Dashboard →",
         use_container_width=True
     ):
 
         st.switch_page(
-            "pages/quizzes.py"
+             "app.py"
         )
 
 
@@ -541,3 +696,4 @@ with col2:
 # =========================================================
 
 show_footer()
+ 

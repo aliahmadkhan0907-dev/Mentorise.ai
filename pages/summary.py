@@ -1,5 +1,6 @@
 import streamlit as st
 import os
+import logging
 
 from dotenv import load_dotenv
 from google import genai
@@ -47,6 +48,27 @@ if not api_key:
 client = genai.Client(
     api_key=api_key
 )
+
+logger = logging.getLogger(__name__)
+
+def validate_summary(summary: str) -> bool:
+    """Validate that the generated summary is usable."""
+
+    if not isinstance(summary, str):
+        return False
+
+    summary = summary.strip()
+
+    if not summary:
+        return False
+
+    if len(summary) < 100:
+        return False
+
+    if len(summary) > 50000:
+        return False
+
+    return True
 
 
 # =========================================================
@@ -180,21 +202,40 @@ Study material:
                 contents=prompt
             )
 
-            summary = response.text
+            summary = response.text if response.text else ""
 
-            st.session_state[
-                "summary"
-            ] = summary
+            if not validate_summary(summary):
 
-            st.session_state[
-                "summary_material_id"
-            ] = selected_material["id"]
+                logger.warning(
+                    "Gemini returned an invalid summary for material %s",
+                    selected_material["id"],
+                )
+
+                st.error(
+                    "Mentorise could not generate a valid summary. "
+                    "Please try again."
+                )
+
+            else:
+
+                st.session_state[
+                    "summary"
+                ] = summary.strip()
+
+                st.session_state[
+                    "summary_material_id"
+                ] = selected_material["id"]
 
         except Exception:
 
-            st.error(
-                "Something went wrong while generating the summary."
-            )
+                logger.exception(
+                "Summary generation failed for material %s",
+                selected_material["id"],
+                )
+
+                st.error(
+        "Something went wrong while generating the summary."
+    )
 
 
 # =========================================================

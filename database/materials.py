@@ -1,3 +1,4 @@
+
 from datetime import datetime
 from typing import Any
 
@@ -12,6 +13,7 @@ def create_material(
     extracted_text: str,
     page_count: int,
     character_count: int,
+    file_hash: str,
 ) -> int:
 
     query = """
@@ -22,10 +24,11 @@ def create_material(
             stored_file_path,
             extracted_text,
             page_count,
-            character_count
+            character_count,
+            file_hash
         )
         VALUES (
-            %s, %s, %s, %s, %s, %s, %s
+            %s, %s, %s, %s, %s, %s, %s, %s
         )
         RETURNING id;
     """
@@ -44,6 +47,7 @@ def create_material(
                     extracted_text,
                     page_count,
                     character_count,
+                    file_hash,
                 ),
             )
 
@@ -66,6 +70,7 @@ def get_user_materials(user_id: int) -> list[dict[str, Any]]:
             extracted_text,
             page_count,
             character_count,
+            file_hash,
             created_at
         FROM materials
         WHERE user_id = %s
@@ -94,7 +99,8 @@ def get_user_materials(user_id: int) -> list[dict[str, Any]]:
                 "text": row[5],
                 "pages": row[6],
                 "characters": row[7],
-                "uploaded_at": row[8],
+                "file_hash": row[8],
+                "uploaded_at": row[9],
             }
         )
 
@@ -116,6 +122,7 @@ def get_material(
             extracted_text,
             page_count,
             character_count,
+            file_hash,
             created_at
         FROM materials
         WHERE id = %s
@@ -148,7 +155,8 @@ def get_material(
         "text": row[5],
         "pages": row[6],
         "characters": row[7],
-        "uploaded_at": row[8],
+        "file_hash": row[8],
+        "uploaded_at": row[9],
     }
 
 
@@ -180,3 +188,4 @@ def delete_material(
         connection.commit()
 
     return deleted
+ 

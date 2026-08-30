@@ -1,5 +1,8 @@
 import streamlit as st
 import os
+import time
+import logging
+logger = logging.getLogger(__name__)
 
 from dotenv import load_dotenv
 from google import genai
@@ -10,12 +13,20 @@ from components.authentication import (
     require_authentication,
     get_current_user_id,
 )
+
 from database.materials import get_material
 from database.conversations import (
     get_conversation,
     save_conversation,
     delete_conversation,
 )
+from database.usage import (
+    get_tutor_questions_today,
+    increment_tutor_questions,
+)
+
+from database.search import search_similar_chunks
+from utils.rag import build_rag_prompt
 
 
 # =========================================================
@@ -196,10 +207,30 @@ question = st.chat_input(
 
 if question:
 
+    # =====================================================
+    # CHECK DAILY TUTOR LIMIT
+    # =====================================================
+
+    tutor_questions_today = get_tutor_questions_today(
+        user_id=user_id,
+    )
+
+    TUTOR_DAILY_LIMIT = 50
+
+    if tutor_questions_today >= TUTOR_DAILY_LIMIT:
+
+        st.warning(
+            "You have reached your daily AI Tutor limit "
+            "of 50 questions. Please try again tomorrow."
+        )
+
+        st.stop()
+
+
     conversation = st.session_state[
         chat_key
     ]
-
+ 
     conversation.append(
         {
             "role": "user",
@@ -232,56 +263,104 @@ if question:
                     f'{message["content"]}\n\n'
                 )
 
+            try:
 
-            prompt = f"""
-You are Mentorise.ai, an AI learning tutor.
+                # =====================================================
+                # CREATE QUESTION EMBEDDING
+                # =====================================================
 
-Your job is to help the student understand the
-selected study material.
+                embedding_response = (
+                    client.models.embed_content(
+                        model="gemini-embedding-001",
+                        contents=question,
+                        config={
+                            "output_dimensionality": 768,
+                        },
+                    )
+                )
 
-IMPORTANT:
+                query_embedding = (
+                    embedding_response
+                    .embeddings[0]
+                    .values
+                )
 
-Use the provided study material as your primary
-and authoritative source.
 
-Rules:
+                # =====================================================
+                # SEARCH RELEVANT CHUNKS
+                # =====================================================
 
-1. Answer the student's question clearly.
-2. Use simple language when possible.
-3. Break complicated concepts into smaller parts.
-4. Give examples when they genuinely help explain
-   the concept.
-5. Do not invent information that is not supported
-   by the study material.
-6. If the answer cannot be determined from the
-   study material, clearly say that the material
-   does not contain enough information.
-7. Consider previous conversation when answering
-   follow-up questions.
-8. Be helpful and educational without being
-   unnecessarily verbose.
+                search_results = search_similar_chunks(
+                    user_id=user_id,
+                    material_id=selected_material["id"],
+                    query_embedding=query_embedding,
+                    limit=5,
+                )
 
-SELECTED STUDY MATERIAL:
+                # =====================================================
+                # BUILD RAG PROMPT
+                # =====================================================
 
-{selected_material["text"]}
+                prompt = build_rag_prompt(
+                    question=question,
+                    search_results=search_results,
+                )
+
+                prompt += f"""
 
 PREVIOUS CONVERSATION:
 
 {previous_conversation}
 
-STUDENT'S NEW QUESTION:
+IMPORTANT:
 
-{question}
+Use previous conversation only to understand
+follow-up questions and context.
+
+The retrieved study material is the authoritative
+source for factual answers.
+
+Do not use information from previous conversation
+as a replacement for information missing from the
+study material.
 """
 
-            try:
 
-                response = client.models.generate_content(
-                    model="gemini-3.5-flash",
-                    contents=prompt
-                )
+                # =====================================================
+                # GENERATE ANSWER WITH RETRY
+                # =====================================================
+
+                response = None
+
+                for attempt in range(3):
+
+                    try:
+
+                        response = client.models.generate_content(
+                            model="gemini-3.6-flash",
+                            contents=prompt,
+                        )
+
+                        break
+
+                    except Exception as error:
+
+                        logger.warning(
+                            f"Gemini request failed "
+                            f"(attempt {attempt + 1}/3): {error}"
+                        )
+
+                        if attempt < 2:
+
+                            time.sleep(2)
+
+                        else:
+
+                            raise
+
 
                 answer = response.text
+ 
 
                 st.markdown(
                     answer
@@ -293,6 +372,9 @@ STUDENT'S NEW QUESTION:
                         "content": answer
                     }
                 )
+                increment_tutor_questions(
+                user_id=user_id,
+                )
 
                 save_conversation(
                     user_id=user_id,
@@ -300,15 +382,30 @@ STUDENT'S NEW QUESTION:
                     messages=conversation,
                 )
 
-            except Exception:
+            except Exception as error:
+
+                logger.exception(
+                    "Error while generating AI Tutor response."
+                )
 
                 conversation.pop()
 
-                st.error(
-                    "Something went wrong while asking the AI Tutor."
-                )
+                error_message = str(error)
 
+                if "503" in error_message:
 
+                    st.error(
+                        "The AI Tutor is temporarily busy. "
+                        "Please try again in a moment."
+                    )
+
+                else:
+
+                    st.error(
+                        "Something went wrong while asking "
+                        "the AI Tutor. Please try again."
+                    )
+ 
 # =========================================================
 # CLEAR CONVERSATION
 # =========================================================
@@ -365,3 +462,4 @@ with col2:
 
 
 show_footer()
+ 

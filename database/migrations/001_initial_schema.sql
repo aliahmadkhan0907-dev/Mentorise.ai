@@ -28,6 +28,30 @@ CREATE TABLE materials (
     UNIQUE (id, user_id)
 );
 
+CREATE TABLE material_chunks (
+
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+
+    material_id BIGINT NOT NULL,
+
+    chunk_index INTEGER NOT NULL,
+
+    content TEXT NOT NULL,
+
+    embedding VECTOR(768),
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT material_chunks_material_fk
+        FOREIGN KEY (material_id)
+        REFERENCES materials(id)
+        ON DELETE CASCADE,
+
+    CONSTRAINT material_chunks_unique_index
+        UNIQUE (material_id, chunk_index)
+
+);
+
 CREATE TABLE tutor_conversations (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     user_id BIGINT NOT NULL,

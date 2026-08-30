@@ -1,15 +1,21 @@
 import streamlit as st
 import json
 import os
+import logging
 
 from dotenv import load_dotenv
 from google import genai
 
+from database.quiz_attempts import create_quiz_attempt
 from components.navigation import show_navigation
 from components.footer import show_footer
 from components.authentication import (
     require_authentication,
     get_current_user_id,
+)
+from database.quiz_attempts import (
+    create_quiz_attempt,
+    get_material_quiz_attempts,
 )
 
 from database.materials import get_material
@@ -52,6 +58,72 @@ client = genai.Client(
     api_key=api_key
 )
 
+logger = logging.getLogger(__name__)
+
+def validate_quiz(quiz, expected_questions):
+    """Validate the structure and content of an AI-generated quiz."""
+
+    if not isinstance(quiz, list):
+        return False
+
+    if not quiz:
+        return False
+
+    if len(quiz) != expected_questions:
+        return False
+
+    for question in quiz:
+
+        if not isinstance(question, dict):
+            return False
+
+        required_fields = {
+            "question",
+            "options",
+            "answer",
+        }
+
+        if not required_fields.issubset(question.keys()):
+            return False
+
+        question_text = question["question"]
+        options = question["options"]
+        answer = question["answer"]
+
+        # Question must be usable text
+        if not isinstance(question_text, str):
+            return False
+
+        if not question_text.strip():
+            return False
+
+        # Exactly 4 options
+        if not isinstance(options, list):
+            return False
+
+        if len(options) != 4:
+            return False
+
+        # Every option must be non-empty text
+        if not all(
+            isinstance(option, str)
+            and option.strip()
+            for option in options
+        ):
+            return False
+
+        # Options should be unique
+        if len(set(options)) != 4:
+            return False
+
+        # Correct answer must be one of the options
+        if not isinstance(answer, str):
+            return False
+
+        if answer not in options:
+            return False
+
+    return True
 
 # =========================================================
 # HEADER
@@ -272,39 +344,14 @@ Selected study material:
             # BASIC VALIDATION
             # =================================================
 
-            if not isinstance(
+            if not validate_quiz(
                 quiz,
-                list
-            ) or not quiz:
+                number_of_questions,
+            ):
 
                 raise ValueError(
-                    "Invalid quiz format."
+                    "The AI returned an invalid quiz structure."
                 )
-
-
-            for question in quiz:
-
-                if not all(
-                    key in question
-                    for key in [
-                        "question",
-                        "options",
-                        "answer"
-                    ]
-                ):
-
-                    raise ValueError(
-                        "Quiz question is missing required fields."
-                    )
-
-                if len(
-                    question["options"]
-                ) != 4:
-
-                    raise ValueError(
-                        "Each question must contain exactly 4 options."
-                    )
-
 
             # =================================================
             # STORE QUIZ IN SESSION
@@ -339,15 +386,17 @@ Selected study material:
             )
 
 
-        except Exception as e:
+        except Exception:
+
+            logger.exception(
+            "Quiz generation failed for material %s",
+            selected_material["id"],
+            )
 
             st.error(
-                "Something went wrong while generating the quiz."
-            )
-
-            st.code(
-                str(e)
-            )
+            "Something went wrong while generating the quiz. "
+            "Please try again."
+             )
 
 
 # =========================================================
@@ -454,6 +503,13 @@ if (
             st.session_state[
                 "quiz_score"
             ] = score
+            
+            create_quiz_attempt(
+            user_id=user_id,
+            material_id=selected_material["id"],
+            score=score,
+            total_questions=len(quiz),
+            )
 
             st.session_state[
                 "quiz_submitted"
@@ -575,7 +631,74 @@ if (
                 f"Correct answer: **{correct_answer}**"
             )
 
+# =========================================================
+# QUIZ HISTORY
+# =========================================================
 
+st.divider()
+
+st.header("Quiz History")
+
+try:
+
+    quiz_attempts = get_material_quiz_attempts(
+        user_id=user_id,
+        material_id=selected_material["id"],
+    )
+
+    if not quiz_attempts:
+
+        st.info(
+            "No previous quiz attempts for this material yet."
+        )
+
+    else:
+
+        for attempt_number, attempt in enumerate(
+            quiz_attempts,
+            start=1
+        ):
+
+            percentage = attempt["percentage"]
+
+            st.write(
+                f"**Attempt {attempt_number}**"
+            )
+
+            col1, col2, col3 = st.columns(3)
+
+            with col1:
+
+                st.metric(
+                    "Score",
+                    f'{attempt["score"]} / '
+                    f'{attempt["total_questions"]}'
+                )
+
+            with col2:
+
+                st.metric(
+                    "Percentage",
+                    f"{percentage:.1f}%"
+                )
+
+            with col3:
+
+                st.metric(
+                    "Date",
+                    attempt["created_at"].strftime(
+                        "%d %b %Y"
+                    )
+                )
+
+            st.divider()
+
+except Exception:
+
+    st.error(
+        "Unable to load your quiz history right now."
+    )
+    
 # =========================================================
 # NAVIGATION
 # =========================================================
@@ -600,12 +723,12 @@ with col1:
 with col2:
 
     if st.button(
-        "Back to Dashboard →",
+        "Generate Flashcards →",
         use_container_width=True
     ):
 
         st.switch_page(
-            "app.py"
+            "pages/flashcards.py"
         )
 
 

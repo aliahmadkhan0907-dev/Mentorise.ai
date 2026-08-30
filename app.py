@@ -9,6 +9,10 @@ from components.authentication import (
     get_current_user_id,
 )
 
+from database.quiz_attempts import (
+    get_user_quiz_stats,
+)
+
 
 # =========================================================
 # PAGE SETTINGS
@@ -54,233 +58,157 @@ if user_id is None:
 
 
 # =========================================================
+# GET QUIZ PROGRESS
+# =========================================================
+
+try:
+
+    quiz_stats = get_user_quiz_stats(
+        user_id=user_id,
+    )
+
+except Exception:
+
+    quiz_stats = {
+        "quizzes_taken": 0,
+        "average_score": 0.0,
+        "best_score": 0.0,
+    }
+
+
+# =========================================================
 # HEADER
 # =========================================================
+# Native Streamlit elements only — no custom markup/CSS here,
+# so this cannot interfere with show_navigation()'s header.
 
-st.write("")
+st.title("Your Learning Dashboard")
 
-st.title(
-    "Your Learning Dashboard"
-)
-
-st.caption(
-    "Everything you need to learn, understand, and improve."
-)
-
-st.write("")
+st.caption("Everything you need to learn, understand, and improve.")
 
 
 # =========================================================
-# WELCOME
+# DASHBOARD CONTENT WRAPPER
 # =========================================================
+# Everything below lives inside a single uniquely-keyed container.
+# No CSS is used anywhere in this file — layout is achieved purely
+# with native st.container(border=True) + st.columns(), so nothing
+# here can touch stApp / main / section / sidebar / header / generic
+# <div> elements, or show_navigation()/show_footer().
 
-with st.container(border=True):
+with st.container(key="mentorise_dashboard"):
 
-    st.caption(
-        "WELCOME TO MENTORISE"
-    )
+    # =====================================================
+    # YOUR LEARNING TOOLS — SINGLE FULL-WIDTH CARD
+    # (no separate heading outside the box)
+    # =====================================================
 
-    st.subheader(
-        "Your learning workspace."
-    )
+    with st.container(border=True, key="learning_tools_card"):
 
-    st.write(
-        "Upload your study material, learn with AI, "
-        "and test your understanding — all in one place."
-    )
+        st.caption("YOUR LEARNING TOOLS")
+        st.subheader(
+            "Everything you need to study, understand, and test "
+            "your knowledge."
+        )
+
+        st.write("")
+
+        # -------------------------------------------------
+        # ACTION ROW — 4 equal columns, one unified row
+        # -------------------------------------------------
+
+        action1, action2, action3, action4 = st.columns(4, gap="medium")
+
+        with action1:
+            if st.button(
+                "Materials →",
+                key="dashboard_open_materials",
+                use_container_width=True,
+            ):
+                st.switch_page("pages/materials.py")
+
+        with action2:
+            if st.button(
+                "AI Tutor →",
+                key="dashboard_ai_tutor",
+                use_container_width=True,
+            ):
+                st.switch_page("pages/tutor.py")
+
+        with action3:
+            if st.button(
+                "Quizzes →",
+                key="dashboard_quizzes",
+                use_container_width=True,
+            ):
+                st.switch_page("pages/quizzes.py")
+
+        with action4:
+            if st.button(
+                "Flashcards →",
+                key="dashboard_flashcards",
+                use_container_width=True,
+            ):
+                st.switch_page("pages/flashcards.py")
 
     st.write("")
 
-    col1, col2, col3 = st.columns(
-        3,
-        gap="medium"
-    )
+    # =====================================================
+    # YOUR PROGRESS — SECTION HEADING (outside the card)
+    # =====================================================
 
+    st.header("Your Progress")
+    st.caption("Track your performance and keep improving.")
 
-    # -----------------------------------------------------
-    # MATERIALS
-    # -----------------------------------------------------
+    # =====================================================
+    # YOUR PROGRESS — CARD, UNCHANGED
+    # =====================================================
 
-    with col1:
+    with st.container(border=True, key="progress_card"):
 
-        if st.button(
-            "Open Materials →",
-            key="dashboard_open_materials",
-            use_container_width=True
-        ):
-
-            st.switch_page(
-                "pages/materials.py"
-            )
-
-
-    # -----------------------------------------------------
-    # AI TUTOR
-    # -----------------------------------------------------
-
-    with col2:
-
-        if st.button(
-            "Ask AI Tutor →",
-            key="dashboard_ask_tutor",
-            use_container_width=True
-        ):
-
-            st.switch_page(
-                "pages/tutor.py"
-            )
-
-
-    # -----------------------------------------------------
-    # QUIZ
-    # -----------------------------------------------------
-
-    with col3:
-
-        if st.button(
-            "Take a Quiz →",
-            key="dashboard_take_quiz",
-            use_container_width=True
-        ):
-
-            st.switch_page(
-                "pages/quizzes.py"
-            )
-
-
-# =========================================================
-# LEARNING SPACE
-# =========================================================
-
-st.write("")
-st.write("")
-
-st.header(
-    "Your Learning Space"
-)
-
-st.caption(
-    "Everything you've been working on."
-)
-
-st.write("")
-
-space1, space2 = st.columns(
-    2,
-    gap="large"
-)
-
-
-# =========================================================
-# CURRENT MATERIAL
-# =========================================================
-
-with space1:
-
-    with st.container(
-        border=True
-    ):
-
-        st.caption(
-            "CURRENT MATERIAL"
-        )
-
-        st.subheader(
-            "Ready to learn?"
-        )
-
-        st.write(
-            "Upload a PDF to start studying with "
-            "Mentorise's AI-powered tools."
-        )
+        st.caption("YOUR PROGRESS")
+        st.subheader("Your learning progress.")
+        st.caption("Track your quiz performance as you learn with Mentorise.")
 
         st.write("")
-        st.write("")
-        st.write("")
 
-        if st.button(
-            "Add Study Material →",
-            key="dashboard_add_material",
-            use_container_width=True
-        ):
+        # -------------------------------------------------
+        # STAT BOXES — equal width via st.columns, equal
+        # look via matching st.metric() inside bordered boxes
+        # -------------------------------------------------
 
-            st.switch_page(
-                "pages/materials.py"
-            )
+        stat1, stat2, stat3 = st.columns(3, gap="medium")
 
+        with stat1:
+            with st.container(border=True, key="stat_box_1"):
+                st.metric("Quizzes Taken", quiz_stats["quizzes_taken"])
 
-# =========================================================
-# YOUR PROGRESS
-# =========================================================
+        with stat2:
+            with st.container(border=True, key="stat_box_2"):
+                st.metric("Average Score", f"{quiz_stats['average_score']:.0f}%")
 
-with space2:
-
-    with st.container(
-        border=True
-    ):
-
-        st.caption(
-            "YOUR PROGRESS"
-        )
-
-        st.subheader(
-            "Build your learning streak."
-        )
-
-        st.write(
-            "Complete a quiz to start tracking your progress "
-            "with Mentorise's AI-powered tools."
-        )
+        with stat3:
+            with st.container(border=True, key="stat_box_3"):
+                st.metric("Best Score", f"{quiz_stats['best_score']:.0f}%")
 
         st.write("")
-        st.write("")
 
-        if st.button(
-            "Start a Quiz →",
-            key="dashboard_start_quiz",
-            use_container_width=True
-        ):
+        # -------------------------------------------------
+        # QUIZ BUTTON — centered under the stats
+        # -------------------------------------------------
 
-            st.switch_page(
-                "pages/quizzes.py"
-            )
+        button_left, button_center, button_right = st.columns([1, 1.2, 1])
 
+        with button_center:
 
-# =========================================================
-# GET STARTED
-# =========================================================
+            if st.button(
+                "Start a Quiz →",
+                key="dashboard_start_quiz",
+                use_container_width=True,
+                type="primary",
+            ):
 
-st.write("")
-st.write("")
-
-with st.container(
-    border=True
-):
-
-    st.caption(
-        "GET STARTED"
-    )
-
-    st.subheader(
-        "Ready when you are."
-    )
-
-    st.write(
-        "Upload your first study material and let "
-        "Mentorise turn it into an interactive learning experience."
-    )
-
-    st.write("")
-
-    if st.button(
-        "Upload Study Material",
-        key="dashboard_upload_material",
-        type="primary"
-    ):
-
-        st.switch_page(
-            "pages/materials.py"
-        )
+                st.switch_page("pages/quizzes.py")
 
 
 # =========================================================

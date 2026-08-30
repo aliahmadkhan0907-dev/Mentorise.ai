@@ -1,7 +1,17 @@
 import streamlit as st
 import os
+import logging
+import psycopg
+import hashlib
+
+from google import genai
 from datetime import datetime
 from pypdf import PdfReader
+from pathlib import Path
+from pypdf.errors import PdfReadError
+
+from utils.chunking import chunk_text
+from database.chunks import create_chunk
 
 from components.navigation import show_navigation
 from components.footer import show_footer
@@ -17,6 +27,21 @@ from database.materials import (
     delete_material as delete_material_from_db,
 )
 
+
+# =========================================================
+# LOGGING
+# =========================================================
+
+logger = logging.getLogger(__name__)
+
+
+# =========================================================
+# GEMINI CLIENT
+# =========================================================
+
+client = genai.Client()
+
+
 # =========================================================
 # PAGE SETTINGS
 # =========================================================
@@ -24,7 +49,7 @@ from database.materials import (
 st.set_page_config(
     page_title="Study Materials | Mentorise.ai",
     page_icon="assets/logoo.png",
-    layout="wide"
+    layout="wide",
 )
 
 require_authentication()
@@ -35,8 +60,6 @@ show_navigation()
 # STORAGE
 # =========================================================
 
-from pathlib import Path
-
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 DATA_DIR = BASE_DIR / "data"
@@ -44,6 +67,7 @@ MATERIALS_DIR = DATA_DIR / "materials"
 
 DATA_DIR.mkdir(exist_ok=True)
 MATERIALS_DIR.mkdir(exist_ok=True)
+
 
 # =========================================================
 # HELPERS
@@ -57,10 +81,14 @@ def load_materials():
     if user_id is None:
         return []
 
-    return get_user_materials(user_id)
+    return get_user_materials(
+        user_id
+    )
 
 
-def delete_material(material_id):
+def delete_material(
+    material_id: int,
+):
 
     user_id = get_current_user_id()
 
@@ -75,12 +103,18 @@ def delete_material(material_id):
     if not material:
         return
 
-    file_path = material.get("file_path")
+    file_path = material.get(
+        "file_path"
+    )
 
     if file_path:
-        file_path = Path(file_path)
+
+        file_path = Path(
+            file_path
+        )
 
         if file_path.exists():
+
             file_path.unlink()
 
     delete_material_from_db(
@@ -88,18 +122,26 @@ def delete_material(material_id):
         user_id,
     )
 
-    if st.session_state.get("selected_material_id") == material_id:
+    if (
+        st.session_state.get(
+            "selected_material_id"
+        )
+        == material_id
+    ):
 
         st.session_state.pop(
             "selected_material_id",
-            None
+            None,
         )
+
 
 # =========================================================
 # HEADER
 # =========================================================
 
-st.title("Study Materials")
+st.title(
+    "Study Materials"
+)
 
 st.caption(
     "Upload, organize, and access your study material in one place."
@@ -112,130 +154,479 @@ st.divider()
 # UPLOAD
 # =========================================================
 
-st.header("Upload Study Material")
+st.header(
+    "Upload Study Material"
+)
+
 
 pdf = st.file_uploader(
     "Choose a PDF",
     type=["pdf"],
-    help="Upload notes, textbooks, lecture slides, or other study material."
+    help=(
+        "Upload notes, textbooks, lecture slides, "
+        "or other study material."
+    ),
 )
+
+
+MAX_PDF_SIZE = 20 * 1024 * 1024  # 20 MB
 
 
 if pdf:
 
+    # =====================================================
+    # CHECK FILE SIZE
+    # =====================================================
+
+    if pdf.size > MAX_PDF_SIZE:
+
+        st.error(
+            "This PDF is too large. "
+            "Please upload a file smaller than 20 MB."
+        )
+
+        st.stop()
+
+
+    # =====================================================
+    # GET PDF BYTES
+    # =====================================================
+
+    pdf_bytes = pdf.getvalue()
+
+
+    # =====================================================
+    # GENERATE FILE HASH
+    # =====================================================
+
+    file_hash = hashlib.sha256(
+        pdf_bytes
+    ).hexdigest()
+
+
+    # =====================================================
+    # LOAD USER MATERIALS
+    # =====================================================
+
     materials = load_materials()
+
+
+    # =====================================================
+    # CHECK DUPLICATE PDF
+    # =====================================================
 
     existing_material = next(
         (
             item
             for item in materials
-            if item["original_name"] == pdf.name
+            if item.get("file_hash")
+            == file_hash
         ),
-        None
+        None,
     )
+
 
     if existing_material:
 
         st.info(
-            "This material is already saved."
+            "This PDF has already been uploaded."
         )
 
-    else:
+        st.stop()
 
-        try:
 
-            reader = PdfReader(pdf)
+    # =====================================================
+    # EXTRACT PDF TEXT
+    # =====================================================
 
-            text = ""
+    try:
 
-            for page in reader.pages:
+        reader = PdfReader(
+            pdf
+        )
 
-                text += page.extract_text() or ""
+        text = ""
 
-                if not text.strip():
+        for page in reader.pages:
 
-                   st.warning(
-                    "I couldn't extract readable text from this PDF."
-                )
-
-            else:
-
-                upload_id = (
-                    datetime.now()
-                    .strftime("%Y%m%d%H%M%S%f")
-                )
-
-                safe_name = (
-                    f"{upload_id}_{pdf.name}"
-                    .replace("/", "_")
-                    .replace("\\", "_")
-                )
-
-                file_path = MATERIALS_DIR / safe_name
-
-                with open(
-                    file_path,
-                    "wb"
-                ) as file:
-
-                    file.write(
-                        pdf.getbuffer()
-                    )
-
-                material = {
-
-                    "name": os.path.splitext(
-                        pdf.name
-                    )[0],
-
-                    "original_name": pdf.name,
-
-                    "file_path": str(file_path),
-
-                    "pages": len(reader.pages),
-
-                    "characters": len(text),
-
-                    "text": text,
-
-                    "uploaded_at": datetime.now().strftime(
-                        "%Y-%m-%d %H:%M"
-                    )
-                }
-
-                user_id = get_current_user_id()
-
-                if user_id is None:
-
-                    st.error(
-                        "Your session has expired. Please log in again."
-                    )
-
-                    st.stop()
-
-                material_id = create_material(
-                    user_id=user_id,
-                    title=material["name"],
-                    original_filename=material["original_name"],
-                    stored_file_path=material["file_path"],
-                    extracted_text=material["text"],
-                    page_count=material["pages"],
-                    character_count=material["characters"],
-                )
-
-                st.success(
-                    f"{pdf.name} saved successfully."
-                )
-
-                st.session_state[
-                    "selected_material_id"
-                ] = material_id
-
-        except Exception as error:
-
-            st.error(
-                f"Something went wrong while processing the PDF: {error}"
+            text += (
+                page.extract_text()
+                or ""
             )
+
+
+    except PdfReadError:
+
+        st.error(
+            "This PDF could not be read. "
+            "Please try another PDF file."
+        )
+
+        st.stop()
+
+
+    # =====================================================
+    # CHECK EXTRACTED TEXT
+    # =====================================================
+
+    if not text.strip():
+
+        st.warning(
+            "I couldn't extract readable text from this PDF."
+        )
+
+        st.stop()
+
+
+    # =====================================================
+    # PROCESS MATERIAL
+    # =====================================================
+
+    material_id = None
+    file_path = None
+    user_id = get_current_user_id()
+
+
+    if user_id is None:
+
+        st.error(
+            "Your session has expired. "
+            "Please log in again."
+        )
+
+        st.stop()
+
+
+    try:
+
+        # =================================================
+        # CREATE UNIQUE FILE NAME
+        # =================================================
+
+        upload_id = (
+            datetime.now()
+            .strftime(
+                "%Y%m%d%H%M%S%f"
+            )
+        )
+
+        original_name = Path(
+            pdf.name
+        ).name
+
+        safe_name = f"{upload_id}.pdf"
+
+        file_path = (
+            MATERIALS_DIR
+            / safe_name
+        )
+
+
+        # =================================================
+        # SAVE PDF
+        # =================================================
+
+        with open(
+            file_path,
+            "wb",
+        ) as file:
+
+            file.write(
+                pdf_bytes
+            )
+
+
+        # =================================================
+        # CREATE MATERIAL DATA
+        # =================================================
+
+        material = {
+
+            "name": os.path.splitext(
+                original_name
+            )[0],
+
+            "original_name": original_name,
+
+            "file_path": str(
+                file_path
+            ),
+
+            "pages": len(
+                reader.pages
+            ),
+
+            "characters": len(
+                text
+            ),
+
+            "text": text,
+
+            "uploaded_at": (
+                datetime.now()
+                .strftime(
+                    "%Y-%m-%d %H:%M"
+                )
+            ),
+
+            "file_hash": file_hash,
+        }
+
+
+        # =================================================
+        # SAVE MATERIAL TO DATABASE
+        # =================================================
+
+        material_id = create_material(
+
+            user_id=user_id,
+
+            title=material["name"],
+
+            original_filename=(
+                material["original_name"]
+            ),
+
+            stored_file_path=(
+                material["file_path"]
+            ),
+
+            extracted_text=(
+                material["text"]
+            ),
+
+            page_count=(
+                material["pages"]
+            ),
+
+            character_count=(
+                material["characters"]
+            ),
+
+            file_hash=file_hash,
+        )
+
+
+        # =================================================
+        # CREATE TEXT CHUNKS
+        # =================================================
+
+        chunks = chunk_text(
+            material["text"]
+        )
+
+
+        print(
+            f"Generated {len(chunks)} chunks "
+            f"for material {material_id}"
+        )
+
+
+        # =================================================
+        # CREATE EMBEDDINGS
+        # =================================================
+
+        for chunk_index, chunk in enumerate(
+            chunks
+        ):
+
+            embedding_response = (
+                client.models.embed_content(
+
+                    model="gemini-embedding-001",
+
+                    contents=chunk,
+
+                    config={
+                        "output_dimensionality": 768,
+                    },
+                )
+            )
+
+
+            embedding = (
+                embedding_response
+                .embeddings[0]
+                .values
+            )
+
+
+            create_chunk(
+
+                material_id=material_id,
+
+                chunk_index=chunk_index,
+
+                content=chunk,
+
+                embedding=embedding,
+            )
+
+
+        print(
+            f"Saved {len(chunks)} chunks "
+            f"with embeddings "
+            f"for material {material_id}"
+        )
+
+
+        # =================================================
+        # SUCCESS
+        # =================================================
+
+        st.success(
+            f"{original_name} saved successfully."
+        )
+
+
+        st.session_state[
+            "selected_material_id"
+        ] = material_id
+
+
+    except OSError:
+
+        logger.exception(
+            "Unable to save uploaded PDF."
+        )
+
+        # Clean up PDF
+        if file_path is not None:
+
+            try:
+
+                file_path = Path(
+                    file_path
+                )
+
+                if file_path.exists():
+
+                    file_path.unlink()
+
+            except Exception:
+
+                logger.exception(
+                    "Failed to clean up uploaded PDF."
+                )
+
+
+        st.error(
+            "The PDF could not be saved. "
+            "Please try again."
+        )
+
+
+    except psycopg.Error:
+
+        logger.exception(
+            "Unable to save material to the database."
+        )
+
+
+        # Clean up database material
+        if material_id is not None:
+
+            try:
+
+                delete_material_from_db(
+                    material_id,
+                    user_id,
+                )
+
+            except Exception:
+
+                logger.exception(
+                    "Failed to clean up material "
+                    f"{material_id} after database failure."
+                )
+
+
+        # Clean up PDF
+        if file_path is not None:
+
+            try:
+
+                file_path = Path(
+                    file_path
+                )
+
+                if file_path.exists():
+
+                    file_path.unlink()
+
+            except Exception:
+
+                logger.exception(
+                    "Failed to clean up uploaded PDF."
+                )
+
+
+        st.error(
+            "The material could not be saved right now. "
+            "Please try again."
+        )
+
+
+    except Exception:
+
+        logger.exception(
+            "Unexpected error while processing uploaded PDF."
+        )
+
+
+        # =================================================
+        # CLEAN UP DATABASE
+        # =================================================
+
+        if material_id is not None:
+
+            try:
+
+                delete_material_from_db(
+                    material_id,
+                    user_id,
+                )
+
+            except Exception:
+
+                logger.exception(
+                    "Failed to clean up material "
+                    f"{material_id} after upload failure."
+                )
+
+
+        # =================================================
+        # CLEAN UP PDF
+        # =================================================
+
+        if file_path is not None:
+
+            try:
+
+                file_path = Path(
+                    file_path
+                )
+
+                if file_path.exists():
+
+                    file_path.unlink()
+
+            except Exception:
+
+                logger.exception(
+                    "Failed to clean up uploaded PDF."
+                )
+
+
+        # =================================================
+        # USER-FACING ERROR
+        # =================================================
+
+        st.error(
+            "Something went wrong while processing "
+            "the PDF. Please try again."
+        )
+
 
 # =========================================================
 # MATERIAL LIST
@@ -245,7 +636,10 @@ st.write("")
 st.divider()
 st.write("")
 
-st.header("My Materials")
+st.header(
+    "My Materials"
+)
+
 
 materials = load_materials()
 
@@ -253,18 +647,25 @@ materials = load_materials()
 if not materials:
 
     st.info(
-        "No study materials yet. Upload a PDF above to get started."
+        "No study materials yet. "
+        "Upload a PDF above to get started."
     )
+
 
 else:
 
-    for material in reversed(materials):
+    for material in reversed(
+        materials
+    ):
 
-        with st.container(border=True):
+        with st.container(
+            border=True
+        ):
 
             col1, col2, col3 = st.columns(
                 [4, 1.2, 1.2]
             )
+
 
             with col1:
 
@@ -277,12 +678,13 @@ else:
                     f'{material["uploaded_at"]}'
                 )
 
+
             with col2:
 
                 if st.button(
                     "Study",
                     key=f"study_{material['id']}",
-                    use_container_width=True
+                    use_container_width=True,
                 ):
 
                     st.session_state[
@@ -291,12 +693,13 @@ else:
 
                     st.rerun()
 
+
             with col3:
 
                 if st.button(
                     "Delete",
                     key=f"delete_{material['id']}",
-                    use_container_width=True
+                    use_container_width=True,
                 ):
 
                     delete_material(
@@ -321,10 +724,12 @@ if selected_id:
         (
             item
             for item in materials
-            if item["id"] == selected_id
+            if item["id"]
+            == selected_id
         ),
-        None
+        None,
     )
+
 
     if selected_material:
 
@@ -345,46 +750,53 @@ if selected_id:
             "What would you like to do with this material?"
         )
 
-        col1, col2, col3, col4 = st.columns(4)
+
+        col1, col2, col3, col4 = st.columns(
+            4
+        )
+
 
         with col1:
 
             if st.button(
                 "Summarize",
-                use_container_width=True
+                use_container_width=True,
             ):
 
                 st.switch_page(
                     "pages/summary.py"
                 )
 
+
         with col2:
 
             if st.button(
                 "Ask AI Tutor",
-                use_container_width=True
+                use_container_width=True,
             ):
 
                 st.switch_page(
                     "pages/tutor.py"
                 )
 
+
         with col3:
 
             if st.button(
                 "Generate Quiz",
-                use_container_width=True
+                use_container_width=True,
             ):
 
                 st.switch_page(
                     "pages/quizzes.py"
                 )
 
+
         with col4:
 
             if st.button(
                 "Flashcards",
-                use_container_width=True
+                use_container_width=True,
             ):
 
                 st.switch_page(
@@ -392,8 +804,18 @@ if selected_id:
                 )
 
 
-if st.button("← Back to Dashboard"):
-    st.switch_page("app.py")
+# =========================================================
+# NAVIGATION
+# =========================================================
+
+if st.button(
+    "← Back to Dashboard"
+):
+
+    st.switch_page(
+        "app.py"
+    )
 
 
 show_footer()
+ 
