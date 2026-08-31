@@ -145,20 +145,15 @@ if not selected_material:
 # CURRENT MATERIAL
 # =========================================================
 
-st.subheader(
-    "Current Material"
-)
+with st.container(border=True):
+    st.caption("CURRENT STUDY MATERIAL")
+    st.subheader(selected_material["name"])
+    st.caption(
+        f'{selected_material["pages"]} pages • '
+        f'{selected_material["characters"]:,} characters'
+    )
 
-st.write(
-    selected_material["name"]
-)
-
-st.caption(
-    f'{selected_material["pages"]} pages • '
-    f'{selected_material["characters"]:,} characters'
-)
-
-st.divider()
+st.write("")
 
 
 # =========================================================

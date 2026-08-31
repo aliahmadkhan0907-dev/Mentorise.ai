@@ -654,58 +654,48 @@ if not materials:
 
 else:
 
-    for material in reversed(
-        materials
-    ):
+    selected_id = st.session_state.get("selected_material_id")
 
-        with st.container(
-            border=True
-        ):
+    for material in reversed(materials):
 
-            col1, col2, col3 = st.columns(
-                [4, 1.2, 1.2]
-            )
+        is_selected = (material["id"] == selected_id)
 
+        with st.container(border=True):
+
+            col1, col2, col3 = st.columns([4, 1.2, 1.2])
 
             with col1:
-
-                st.subheader(
-                    material["name"]
-                )
+                if is_selected:
+                    st.markdown(
+                        f"### {material['name']} <span style='background: rgba(37, 99, 235, 0.12); color: #60A5FA; border: 1px solid rgba(59, 130, 246, 0.25); font-weight: 700; font-size: 0.7rem; padding: 2px 10px; border-radius: 12px; margin-left: 8px;'>ACTIVE FOCUS</span>",
+                        unsafe_allow_html=True
+                    )
+                else:
+                    st.subheader(material["name"])
 
                 st.caption(
-                    f'{material["pages"]} pages • '
-                    f'{material["uploaded_at"]}'
+                    f"{material['pages']} pages • {material['uploaded_at']}"
                 )
 
-
             with col2:
-
+                btn_type = "primary" if is_selected else "secondary"
+                btn_label = "Active Material" if is_selected else "Select for Study"
                 if st.button(
-                    "Study",
+                    btn_label,
                     key=f"study_{material['id']}",
                     use_container_width=True,
+                    type=btn_type,
                 ):
-
-                    st.session_state[
-                        "selected_material_id"
-                    ] = material["id"]
-
+                    st.session_state["selected_material_id"] = material["id"]
                     st.rerun()
 
-
             with col3:
-
                 if st.button(
                     "Delete",
                     key=f"delete_{material['id']}",
                     use_container_width=True,
                 ):
-
-                    delete_material(
-                        material["id"]
-                    )
-
+                    delete_material(material["id"])
                     st.rerun()
 
 

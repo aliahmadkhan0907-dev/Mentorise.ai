@@ -7,6 +7,11 @@ def show_footer():
     st.write("")
     st.divider()
 
-    st.caption(
-        "Mentorise.ai  •  Meant to Rise.  •  Built by Ali Ahmad Khan"
+    st.markdown(
+        """
+        <div style="text-align: center; color: #64748B; font-size: 0.85rem; padding: 0.5rem 0;">
+            Mentorise.ai &nbsp;•&nbsp; Meant to Rise. &nbsp;•&nbsp; Built by Ali Ahmad Khan
+        </div>
+        """,
+        unsafe_allow_html=True
     )

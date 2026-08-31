@@ -1,20 +1,14 @@
 [theme]
 
-primaryColor = "#60A5FA"
+primaryColor = "#2563EB"
 
-backgroundColor = "#07111F"
+backgroundColor = "#050811"
 
-secondaryBackgroundColor = "#0F1B2D"
+secondaryBackgroundColor = "#0D1322"
 
 textColor = "#F8FAFC"
 
-font = "serif"
-
-baseFontSize = 17
-
-baseFontWeight = 400
-
-headingFontWeights = [400, 500, 600, 700]
+font = "sans serif"
 
 [client]
 

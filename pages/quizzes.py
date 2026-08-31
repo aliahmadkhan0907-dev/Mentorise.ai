@@ -129,12 +129,26 @@ def validate_quiz(quiz, expected_questions):
 # HEADER
 # =========================================================
 
-st.title("Quiz Generator")
+col_title, col_history_btn = st.columns([4, 1])
 
-st.caption(
-    "Test your understanding with questions generated "
-    "from your study material."
-)
+with col_title:
+    st.title("Quiz Generator")
+    st.caption(
+        "Test your understanding with questions generated "
+        "from your study material."
+    )
+
+with col_history_btn:
+    st.write("")  # vertical spacer to align with title
+    st.write("")
+    if st.button(
+        "Quiz History",
+        use_container_width=True,
+        key="toggle_quiz_history",
+    ):
+        st.session_state["show_quiz_history"] = not st.session_state.get(
+            "show_quiz_history", False
+        )
 
 st.divider()
 
@@ -204,20 +218,15 @@ if not selected_material:
 # CURRENT MATERIAL
 # =========================================================
 
-st.subheader(
-    "Current Material"
-)
+with st.container(border=True):
+    st.caption("CURRENT STUDY MATERIAL")
+    st.subheader(selected_material["name"])
+    st.caption(
+        f'{selected_material["pages"]} pages • '
+        f'{selected_material["characters"]:,} characters'
+    )
 
-st.write(
-    selected_material["name"]
-)
-
-st.caption(
-    f'{selected_material["pages"]} pages • '
-    f'{selected_material["characters"]:,} characters'
-)
-
-st.divider()
+st.write("")
 
 
 # =========================================================
@@ -631,74 +640,77 @@ if (
                 f"Correct answer: **{correct_answer}**"
             )
 
+
 # =========================================================
 # QUIZ HISTORY
 # =========================================================
 
-st.divider()
+if st.session_state.get("show_quiz_history", False):
 
-st.header("Quiz History")
+    st.divider()
 
-try:
+    st.header("Quiz History")
 
-    quiz_attempts = get_material_quiz_attempts(
-        user_id=user_id,
-        material_id=selected_material["id"],
-    )
+    try:
 
-    if not quiz_attempts:
-
-        st.info(
-            "No previous quiz attempts for this material yet."
+        quiz_attempts = get_material_quiz_attempts(
+            user_id=user_id,
+            material_id=selected_material["id"],
         )
 
-    else:
+        if not quiz_attempts:
 
-        for attempt_number, attempt in enumerate(
-            quiz_attempts,
-            start=1
-        ):
-
-            percentage = attempt["percentage"]
-
-            st.write(
-                f"**Attempt {attempt_number}**"
+            st.info(
+                "No previous quiz attempts for this material yet."
             )
 
-            col1, col2, col3 = st.columns(3)
+        else:
 
-            with col1:
+            for attempt_number, attempt in enumerate(
+                quiz_attempts,
+                start=1
+            ):
 
-                st.metric(
-                    "Score",
-                    f'{attempt["score"]} / '
-                    f'{attempt["total_questions"]}'
+                percentage = attempt["percentage"]
+
+                st.write(
+                    f"**Attempt {attempt_number}**"
                 )
 
-            with col2:
+                col1, col2, col3 = st.columns(3)
 
-                st.metric(
-                    "Percentage",
-                    f"{percentage:.1f}%"
-                )
+                with col1:
 
-            with col3:
-
-                st.metric(
-                    "Date",
-                    attempt["created_at"].strftime(
-                        "%d %b %Y"
+                    st.metric(
+                        "Score",
+                        f'{attempt["score"]} / '
+                        f'{attempt["total_questions"]}'
                     )
-                )
 
-            st.divider()
+                with col2:
 
-except Exception:
+                    st.metric(
+                        "Percentage",
+                        f"{percentage:.1f}%"
+                    )
 
-    st.error(
-        "Unable to load your quiz history right now."
-    )
-    
+                with col3:
+
+                    st.metric(
+                        "Date",
+                        attempt["created_at"].strftime(
+                            "%d %b %Y"
+                        )
+                    )
+
+                st.divider()
+
+    except Exception:
+
+        st.error(
+            "Unable to load your quiz history right now."
+        )
+
 # =========================================================
 # NAVIGATION
 # =========================================================

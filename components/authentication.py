@@ -1,7 +1,8 @@
-"""Streamlit authentication UI and session-state helpers."""
+"""Streamlit authentication UI and session-state helpers (Blank-Canvas Redesign)."""
 
 from __future__ import annotations
 
+import os
 import streamlit as st
 
 from auth.service import (
@@ -12,6 +13,7 @@ from auth.service import (
     authenticate_user,
     create_user,
 )
+from components.theme import apply_theme
 
 
 AUTH_SESSION_KEYS = ("user_id", "user_display_name")
@@ -70,26 +72,19 @@ def require_authentication() -> None:
     """Stop a private page unless the current Streamlit session is signed in."""
 
     if is_authenticated():
-
         return
 
-    st.title(
-        "Sign in required"
-    )
+    apply_theme()
 
-    st.info(
-        "Please sign in to access your private "
-        "Mentorise workspace."
-    )
+    col1, col2, col3 = st.columns([1, 2, 1])
 
-    if st.button(
-        "Go to Login",
-        type="primary",
-    ):
+    with col2:
+        with st.container(border=True):
+            st.title("Sign in required")
+            st.info("Please sign in to access your private Mentorise workspace.")
 
-        st.switch_page(
-            "app.py"
-        )
+            if st.button("Go to Login", type="primary", use_container_width=True):
+                st.switch_page("app.py")
 
     st.stop()
 
@@ -97,154 +92,183 @@ def require_authentication() -> None:
 def show_authentication_page() -> None:
     """Render simple login and signup forms for unauthenticated visitors."""
 
-    st.title(
-        "Welcome to Mentorise.ai"
-    )
+    apply_theme()
 
-    st.caption(
-        "Sign in to access your private learning workspace."
-    )
+    st.write("")
+    st.write("")
 
-    login_tab, signup_tab = st.tabs(
-        [
-            "Login",
-            "Create account",
-        ]
-    )
+    col1, col2, col3 = st.columns([1, 2.2, 1])
 
+    with col2:
+        with st.container(border=True):
 
-    # =====================================================
-    # LOGIN
-    # =====================================================
+            if os.path.exists("assets/wordmark.png"):
+                st.markdown("<div style='margin-bottom: 0.75Srem;'>", unsafe_allow_html=True)
+                st.image("assets/wordmark.png", width=175)
+                st.markdown("</div>", unsafe_allow_html=True)
 
-    with login_tab:
-
-        with st.form(
-            "login_form"
-        ):
-
-            email = st.text_input(
-                "Email",
-                autocomplete="email",
+            st.markdown(
+                """
+                <div style="text-align: center; margin-bottom: 0.8rem;">
+                    <h1 style="
+                        font-size: 2.2rem;
+                        font-weight: 800;
+                        letter-spacing: -0.03em;
+                        line-height: 1.15;
+                        color: #F8FAFC;
+                        margin: 0;
+                    ">
+                        Mastery Starts Here
+                    </h1>
+                    <p style="
+                        font-size: 0.9rem;
+                        font-weight: 700;
+                        line-height: 1.5;
+                        color: #94A3B8;
+                        margin: 0.65rem auto 0;
+                        max-width: 420px;
+                    ">
+                        Sign in to enter your intelligent study workspace and personalized AI tools.
+                    </p>
+                </div>
+                """,
+                unsafe_allow_html=True
             )
 
-            password = st.text_input(
-                "Password",
-                type="password",
-                autocomplete="current-password",
+            st.write("")
+            login_tab, signup_tab = st.tabs(
+                [
+                    "Login",
+                    "Create account",
+                ]
             )
 
-            submitted = st.form_submit_button(
-                "Login",
-                type="primary",
-            )
+            # =====================================================
+            # LOGIN
+            # =====================================================
 
+            with login_tab:
 
-        if submitted:
+                with st.form("login_form"):
 
-            try:
+                    email = st.text_input(
+                        "Email",
+                        autocomplete="email",
+                    )
 
-                user = authenticate_user(
-                    email,
-                    password,
-                )
+                    password = st.text_input(
+                        "Password",
+                        type="password",
+                        autocomplete="current-password",
+                    )
 
-            except InvalidCredentialsError:
+                    submitted = st.form_submit_button(
+                        "Login",
+                        type="primary",
+                        use_container_width=True,
+                    )
 
-                st.error(
-                    "Email or password is incorrect."
-                )
+                if submitted:
 
-            except AuthenticationServiceError:
+                    try:
 
-                st.error(
-                    "Login is temporarily unavailable. "
-                    "Please try again."
-                )
+                        user = authenticate_user(
+                            email,
+                            password,
+                        )
 
-            else:
+                    except InvalidCredentialsError:
 
-                start_authenticated_session(
-                    user.id,
-                    user.display_name,
-                )
+                        st.error(
+                            "Email or password is incorrect."
+                        )
 
-                st.rerun()
+                    except AuthenticationServiceError:
 
+                        st.error(
+                            "Login is temporarily unavailable. "
+                            "Please try again."
+                        )
 
-    # =====================================================
-    # SIGNUP
-    # =====================================================
+                    else:
 
-    with signup_tab:
+                        start_authenticated_session(
+                            user.id,
+                            user.display_name,
+                        )
 
-        with st.form(
-            "signup_form"
-        ):
+                        st.rerun()
 
-            display_name = st.text_input(
-                "Name",
-                autocomplete="name",
-            )
+            # =====================================================
+            # SIGNUP
+            # =====================================================
 
-            email = st.text_input(
-                "Email",
-                autocomplete="email",
-            )
+            with signup_tab:
 
-            password = st.text_input(
-                "Password",
-                type="password",
-                autocomplete="new-password",
-                help="Use at least 12 characters.",
-            )
+                with st.form("signup_form"):
 
-            password_confirmation = st.text_input(
-                "Confirm password",
-                type="password",
-                autocomplete="new-password",
-            )
+                    display_name = st.text_input(
+                        "Name",
+                        autocomplete="name",
+                    )
 
-            submitted = st.form_submit_button(
-                "Create account",
-                type="primary",
-            )
+                    email = st.text_input(
+                        "Email",
+                        autocomplete="email",
+                    )
 
+                    password = st.text_input(
+                        "Password",
+                        type="password",
+                        autocomplete="new-password",
+                        help="Use at least 12 characters.",
+                    )
 
-        if submitted:
+                    password_confirmation = st.text_input(
+                        "Confirm password",
+                        type="password",
+                        autocomplete="new-password",
+                    )
 
-            try:
+                    submitted = st.form_submit_button(
+                        "Create account",
+                        type="primary",
+                        use_container_width=True,
+                    )
 
-                create_user(
-                    display_name,
-                    email,
-                    password,
-                    password_confirmation,
-                )
+                if submitted:
 
-            except SignupValidationError as error:
+                    try:
 
-                st.error(
-                    str(error)
-                )
+                        create_user(
+                            display_name,
+                            email,
+                            password,
+                            password_confirmation,
+                        )
 
-            except DuplicateEmailError:
+                    except SignupValidationError as error:
 
-                st.error(
-                    "An account with this email already exists."
-                )
+                        st.error(
+                            str(error)
+                        )
 
-            except AuthenticationServiceError:
+                    except DuplicateEmailError:
 
-                st.error(
-                    "The account could not be created right now. "
-                    "Please try again."
-                )
+                        st.error(
+                            "An account with this email already exists."
+                        )
 
-            else:
+                    except AuthenticationServiceError:
 
-                st.success(
-                    "Account created. "
-                    "You can now sign in from the Login tab."
-                )
- 
+                        st.error(
+                            "The account could not be created right now. "
+                            "Please try again."
+                        )
+
+                    else:
+
+                        st.success(
+                            "Account created. "
+                            "You can now sign in from the Login tab."
+                        )
