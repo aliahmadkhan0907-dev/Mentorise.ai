@@ -79,7 +79,7 @@ def require_authentication() -> None:
     col1, col2, col3 = st.columns([1, 2, 1])
 
     with col2:
-        with st.container(border=True):
+        with st.container(border=True, key="require_auth"):
             st.title("Sign in required")
             st.info("Please sign in to access your private Mentorise workspace.")
 
@@ -100,11 +100,11 @@ def show_authentication_page() -> None:
     col1, col2, col3 = st.columns([1, 2.2, 1])
 
     with col2:
-        with st.container(border=True):
+        with st.container(border=True, key="auth_card"):
 
             if os.path.exists("assets/wordmark.png"):
                 st.markdown("<div style='margin-bottom: 0.75Srem;'>", unsafe_allow_html=True)
-                st.image("assets/wordmark.png", width=175)
+                st.image("assets/wordmark.png", width=250)
                 st.markdown("</div>", unsafe_allow_html=True)
 
             st.markdown(
@@ -124,7 +124,7 @@ def show_authentication_page() -> None:
                         font-size: 0.9rem;
                         font-weight: 700;
                         line-height: 1.5;
-                        color: #94A3B8;
+                        color: #92968F;
                         margin: 0.65rem auto 0;
                         max-width: 420px;
                     ">

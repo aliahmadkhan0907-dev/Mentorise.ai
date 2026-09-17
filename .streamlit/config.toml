@@ -1,12 +1,12 @@
 [theme]
 
-primaryColor = "#2563EB"
+primaryColor = "#C8F31D"
 
-backgroundColor = "#050811"
+backgroundColor = "#0F1010"
 
-secondaryBackgroundColor = "#0D1322"
+secondaryBackgroundColor = "#181A19"
 
-textColor = "#F8FAFC"
+textColor = "#F5F5F0"
 
 font = "sans serif"
 
